@@ -46,6 +46,8 @@ function createGas(opts) {
       insertRowsAfter: (after, n) => { sh.maxRows += n; return api; },
       insertColumnsAfter: (after, n) => { sh.maxCols += n; return api; },
       setFrozenRows: (n) => { sh.frozen = n; return api; },
+      clearContents: () => { sh.data = []; return api; },
+      hideSheet: () => { sh.hidden = true; return api; },
       getDataRange: () => api.getRange(1, 1, Math.max(1, api.getLastRow()), Math.max(1, api.getLastColumn())),
       getRange: (r, c, nr, nc) => makeRange(sh, r, c, nr || 1, nc || 1),
       appendRow: (vals) => { stat.tulis++; stat.append = (stat.append || 0) + 1; const r = api.getLastRow() + 1; makeRange(sh, r, 1, 1, vals.length).setValues([vals]); stat.tulis--; return api; }

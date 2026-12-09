@@ -72,6 +72,7 @@ const awal = HP ? 'hp' : 'pc';
   await page.waitForTimeout(300);
   await ukur('nonaktifkan 1 soal (optimistis + 1 panggilan)', () => page.locator('[data-aktif]').first().setChecked(false, { force: true }), '.soal-baris.nonaktif');
   await page.click('[data-aksi="tambah"]');
+  await page.waitForTimeout(1500);   // tunggu render ulang Bank Soal setelah aksi optimistis selesai
   await page.fill('#qKat', 'APD');
   await page.fill('#qTanya', 'Warna helm untuk tamu di area proyek umumnya?');
   await page.screenshot({ path: path.join(OUT, awal + '-a6a-form-soal-kosong.png') });
@@ -107,6 +108,18 @@ const awal = HP ? 'hp' : 'pc';
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  /* v1.4: patokan soal — superadmin mengembalikan bank soal yang diubah-ubah */
+  await page.click('[data-aksi="patokan"]');
+  await page.waitForSelector('#isiPatokan .kotak-pesan');
+  hasil['patokan: status'] = (await page.textContent('#isiPatokan')).replace(/\s+/g, ' ').slice(0, 200);
+  await page.screenshot({ path: path.join(OUT, awal + '-a7d-patokan.png') });
+  await page.click('#pPulihkan');
+  await page.click('[data-jawab="1"]');
+  await page.waitForSelector('#isiPatokan .kotak-pesan.ok');
+  hasil['patokan: setelah dikembalikan'] = (await page.textContent('#isiPatokan .kotak-pesan')).trim();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
   await page.waitForTimeout(400);
 
   /* Hasil: detail + ekspor */

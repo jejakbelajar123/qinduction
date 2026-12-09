@@ -539,6 +539,31 @@ uji('login pakai username (bukan email); ganti username dikonfirmasi lewat email
   assert.ok(/Username login untuk Budi \(budi@contoh.com\): budi/.test(gas.logs.join('\n')));
   ok(gas.post({ action: 'auth.login', payload: { username: 'budi', sandi: b.sandiAwal } }));
 });
+uji('patokan soal: admin mengubah-ubah soal, superadmin memulihkan kapan saja', () => {
+  const st0 = ok(gas.post({ action: 'patokan.status', token: tSA, payload: {} }));
+  assert.strictEqual(st0.ada, true, 'patokan pertama dibuat saat setup');
+  ok(gas.post({ action: 'patokan.simpan', token: tSA, payload: {} }));
+  const asli = JSON.stringify(gas.tabel('Soal').map((x) => [x.id, x.pertanyaan, x.kunci, String(x.aktif), x.kategori]));
+  const katAsli = ok(gas.post({ action: 'kategori.list', token: tSA, payload: {} })).map((k) => k.nama).join('|');
+  assert.strictEqual(ok(gas.post({ action: 'patokan.status', token: tSA, payload: {} })).sama, true);
+  /* "admin demo" mengacak-acak bank soal */
+  const b = ok(gas.post({ action: 'admin.simpan', token: tSA, payload: { admin: { username: 'demo', email: 'demo@contoh.com', nama: 'Demo', peran: 'admin' } } }));
+  const tD = ok(gas.post({ action: 'auth.login', payload: { username: 'demo', sandi: b.sandiAwal } })).token;
+  const s0 = gas.tabel('Soal')[0];
+  ok(gas.post({ action: 'soal.simpan', token: tD, payload: { soal: { id: s0.id, kategori: s0.kategori, kesulitan: 'sulit', pertanyaan: 'DIUBAH OLEH DEMO?', jawaban_benar: 'Ya', opsi_salah: ['A1', 'B1', 'C1'] } } }));
+  ok(gas.post({ action: 'soal.hapus', token: tD, payload: { ids: gas.tabel('Soal').slice(1, 4).map((x) => x.id) } }));
+  ok(gas.post({ action: 'soal.simpan', token: tD, payload: { soal: { kategori: 'APD', kesulitan: 'mudah', pertanyaan: 'Soal tambahan demo?', jawaban_benar: 'Ya', opsi_salah: ['Tidak', 'Mungkin', 'Entah'] } } }));
+  ok(gas.post({ action: 'kategori.simpan', token: tD, payload: { nama: 'Kategori Iseng' } }));
+  const st = ok(gas.post({ action: 'patokan.status', token: tSA, payload: {} }));
+  assert.deepStrictEqual(st.beda, { ditambah: 1, diubah: 1, dihapus: 3 }); assert.strictEqual(st.kategori_beda, true);
+  assert.strictEqual(gas.post({ action: 'patokan.pulihkan', token: tD, payload: {} }).error.code, 'FORBIDDEN', 'admin biasa tidak bisa memulihkan');
+  const r = ok(gas.post({ action: 'patokan.pulihkan', token: tSA, payload: {} }));
+  assert.strictEqual(JSON.stringify(gas.tabel('Soal').map((x) => [x.id, x.pertanyaan, x.kunci, String(x.aktif), x.kategori])), asli, 'bank soal kembali persis');
+  assert.strictEqual(ok(gas.post({ action: 'kategori.list', token: tD, payload: {} })).map((k) => k.nama).join('|'), katAsli, 'daftar kategori kembali');
+  assert.ok(!ok(gas.post({ action: 'soal.list', token: tD, payload: {} })).some((x) => /DEMO/.test(x.pertanyaan)), 'cache ikut segar');
+  assert.strictEqual(ok(gas.post({ action: 'patokan.status', token: tSA, payload: {} })).sama, true);
+  assert.ok(r.jumlah > 0);
+});
 uji('jalur cepat kuis: mulai & kirim tanpa lock skrip; id_klien mencegah percobaan ganda', () => {
   const s5 = ok(gas.post({ action: 'sesi.simpan', token: tSA, payload: { sesi: { nama_sesi: 'Batch 200', kategori_soal: ['APD'], jumlah_soal: 5, mode_soal: 'acak', batas_waktu_menit: 10 }, publikasikan: true } }));
   gas.stat.kunci = 0;
