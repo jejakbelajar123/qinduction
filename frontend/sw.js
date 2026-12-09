@@ -1,11 +1,11 @@
 /* sw.js — Service worker aset statis saja. API Google Apps Script TIDAK PERNAH di-cache.
  * Naikkan VERSI setiap rilis agar perangkat mengambil berkas baru. */
-var VERSI = 'qinduction-1.1.0';
+var VERSI = 'qinduction-1.2.0';
 var ASET = [
   './', 'index.html', 'admin.html', 'manifest.webmanifest', 'img/favicon.svg',
-  'css/dasar.css?v=1.1.0', 'css/kuis.css?v=1.1.0', 'css/admin.css?v=1.1.0',
-  'js/config.js?v=1.1.0', 'js/api.js?v=1.1.0', 'js/maskot.js?v=1.1.0', 'js/kuis.js?v=1.1.0',
-  'js/admin.js?v=1.1.0', 'js/admin-halaman.js?v=1.1.0', 'js/grafik.js?v=1.1.0', 'js/ekspor.js?v=1.1.0',
+  'css/dasar.css?v=1.2.0', 'css/kuis.css?v=1.2.0', 'css/admin.css?v=1.2.0',
+  'js/config.js?v=1.2.0', 'js/api.js?v=1.2.0', 'js/maskot.js?v=1.2.0', 'js/kuis.js?v=1.2.0',
+  'js/admin.js?v=1.2.0', 'js/admin-halaman.js?v=1.2.0', 'js/grafik.js?v=1.2.0', 'js/ekspor.js?v=1.2.0',
   'js/vendor/gsap.min.js?v=3.15.1', 'js/vendor/qrcode.js?v=2.0.4',
   'fonts/nunito-latin-600-normal.woff2', 'fonts/nunito-latin-700-normal.woff2', 'fonts/nunito-latin-800-normal.woff2'
 ];
