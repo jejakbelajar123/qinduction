@@ -220,3 +220,25 @@ table.tabel { width: 100%; border-collapse: collapse; font-size: 14px; }
 .pratinjau-gambar img { display: block; width: 100%; max-height: 260px; object-fit: contain; border-radius: var(--r-s); border: 2px solid var(--garis); background: var(--latar-2); }
 .pratinjau-gambar.sibuk img { opacity: .55; }
 .pratinjau-gambar .lencana { position: absolute; top: 10px; left: 10px; background: var(--latar); color: var(--teks-kuat); font-size: 12.5px; font-weight: 800; padding: 4px 10px; border-radius: 99px; box-shadow: 0 1px 0 var(--garis); }
+
+/* v1.2 — catatan diagnosis kunci Gemini */
+.catatan-ai { border-radius: var(--r-s); padding: 12px 14px; font-size: 14px; display: grid; gap: 6px; border-left: 4px solid currentColor; }
+.catatan-ai.gagal { background: var(--merah-muda); color: var(--merah-teks); }
+.catatan-ai.info { background: var(--biru-muda); color: var(--biru-teks); }
+.catatan-ai b { font-size: 15px; }
+.catatan-ai small { opacity: .8; }
+.catatan-ai p { margin: 0; }
+.catatan-ai .sub-judul { font-weight: 700; }
+.catatan-ai ol { margin: 0; padding-left: 20px; display: grid; gap: 3px; }
+.catatan-ai a { color: inherit; font-weight: 700; }
+.catatan-ai details summary { cursor: pointer; font-weight: 700; }
+.catatan-ai code { display: block; margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; opacity: .9; }
+/* v1.2 — kelola kategori */
+.daftar-kat { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 50vh; overflow: auto; }
+.daftar-kat li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; border: 1.5px solid var(--garis); border-radius: var(--r-s); padding: 8px 10px; }
+.daftar-kat .nm { font-weight: 700; overflow-wrap: anywhere; }
+.daftar-kat .nm small { display: block; font-weight: 400; color: var(--teks-lemah); }
+.daftar-kat .ak { display: flex; gap: 4px; }
+.tambah-kat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.pilih-hapus { display: grid; gap: 8px; }
+.pilih-hapus label.opsi { display: flex; gap: 8px; align-items: flex-start; border: 1.5px solid var(--garis); border-radius: var(--r-s); padding: 10px 12px; cursor: pointer; }
