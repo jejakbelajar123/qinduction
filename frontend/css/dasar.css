@@ -114,3 +114,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
 }
+/* Tombol tutup (X) di setiap lembar: selalu terlihat di pojok kanan atas, juga saat isi lembar digulir */
+.lembar-x { position: sticky; top: -8px; justify-self: end; z-index: 3; width: 44px; height: 44px; margin: -10px -10px -56px 0; border-radius: 50%; border: 2px solid var(--garis); background: var(--latar); color: var(--teks); display: grid; place-items: center; cursor: pointer; box-shadow: 0 2px 0 var(--garis); }
+.lembar-x:hover { background: var(--garis); }
+.lembar-x:active { transform: translateY(2px); box-shadow: none; }
+.lembar-x:focus-visible { outline: 3px solid var(--biru, #1CB0F6); outline-offset: 2px; }
+.lembar > .lembar-x + .pegangan + h3, .lembar > .lembar-x + .pegangan + * h3:first-child, .lembar > .lembar-x + .pegangan + form > h3:first-child { padding-right: 48px; }
+.lembar > .lembar-x + .pegangan + h3 { margin-top: 4px; }
