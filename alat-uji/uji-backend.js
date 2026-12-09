@@ -564,6 +564,43 @@ uji('patokan soal: admin mengubah-ubah soal, superadmin memulihkan kapan saja', 
   assert.strictEqual(ok(gas.post({ action: 'patokan.status', token: tSA, payload: {} })).sama, true);
   assert.ok(r.jumlah > 0);
 });
+uji('hasil peserta: ubah data peserta, hapus (jatah terbuka lagi), pulihkan oleh superadmin', () => {
+  const s6 = ok(gas.post({ action: 'sesi.simpan', token: tSA, payload: { sesi: { nama_sesi: 'Sesi Hapus', kategori_soal: ['APD'], jumlah_soal: 3, mode_soal: 'acak', batas_waktu_menit: 0 }, publikasikan: true } }));
+  const idt = { nama: 'Siti Typo', email: 'siti@contoh.com', posisi: 'Operator', nik: '3507123499990001', tempat_lahir: 'Gresik', tanggal_lahir: '1996-02-02', setuju: true };
+  const ids = [];
+  for (let i = 0; i < 2; i++) {
+    const m = ok(gas.post({ action: 'kuis.mulai', payload: { sesi: s6.token_url, identitas: idt, id_klien: 'hapus-' + i } }));
+    ok(gas.post({ action: 'kuis.kirim', payload: { id_hasil: m.id_hasil, kunci: m.kunci, jawaban: {} } })); ids.push(m.id_hasil);
+  }
+  let d = ok(gas.post({ action: 'hasil.list', token: tSA, payload: { id_sesi: s6.id } }));
+  assert.strictEqual(d.baris.length, 1); assert.strictEqual(d.baris[0].total_percobaan, 2);
+  /* ubah data: nama & email diperbaiki di semua percobaan */
+  const bAdmin = ok(gas.post({ action: 'admin.simpan', token: tSA, payload: { admin: { username: 'hasiladm', email: 'hasiladm@contoh.com', nama: 'Admin Hasil', peran: 'admin' } } }));
+  const tA = ok(gas.post({ action: 'auth.login', payload: { username: 'hasiladm', sandi: bAdmin.sandiAwal } })).token;
+  const det = ok(gas.post({ action: 'hasil.detail', token: tA, payload: { id: ids[1] } }));
+  assert.ok(/•/.test(det.peserta.nik), 'admin melihat NIK tersamar');
+  assert.ok(gas.post({ action: 'hasil.ubahPeserta', token: tA, payload: { id: ids[1], data: Object.assign({}, idt, { nik: det.peserta.nik, email: 'bukan-email' }) } }).error.fields.email);
+  const u = ok(gas.post({ action: 'hasil.ubahPeserta', token: tA, payload: { id: ids[1], data: Object.assign({}, idt, { nik: det.peserta.nik, nama: 'Siti Aminah', email: 'siti.aminah@contoh.com' }) } }));
+  assert.strictEqual(u.baris, 2); assert.deepStrictEqual(u.diubah, ['nama', 'email']);
+  const rows = gas.tabel('Hasil').filter((x) => ids.includes(x.id));
+  assert.ok(rows.every((x) => x.nama === 'Siti Aminah' && x.email === 'siti.aminah@contoh.com' && x.nik === '3507123499990001'), 'NIK asli tetap, nama & email berubah di semua percobaan');
+  assert.strictEqual(ok(gas.post({ action: 'hasil.list', token: tSA, payload: { id_sesi: s6.id } })).baris[0].nama, 'Siti Aminah');
+  /* hapus semua percobaan peserta di sesi ini */
+  assert.strictEqual(ok(gas.post({ action: 'hasil.hapus', token: tA, payload: { ids: [ids[1]], semua_percobaan: true } })).dihapus, 2);
+  assert.strictEqual(ok(gas.post({ action: 'hasil.list', token: tSA, payload: { id_sesi: s6.id } })).baris.length, 0, 'hilang dari laporan');
+  assert.strictEqual(gas.post({ action: 'hasil.detail', token: tA, payload: { id: ids[0] } }).error.code, 'NOT_FOUND');
+  assert.strictEqual(gas.tabel('Hasil').filter((x) => ids.includes(x.id)).length, 2, 'baris tetap ada di Sheets (bisa dipulihkan)');
+  const m3 = ok(gas.post({ action: 'kuis.mulai', payload: { sesi: s6.token_url, identitas: Object.assign({}, idt, { nama: 'Siti Aminah', email: 'siti.aminah@contoh.com' }), id_klien: 'hapus-2' } }));
+  assert.strictEqual(m3.percobaan_ke, 1, 'jatah dihitung ulang dari nol setelah hasil dihapus');
+  /* superadmin melihat yang terhapus & memulihkan; admin biasa tidak bisa */
+  assert.strictEqual(gas.post({ action: 'hasil.pulihkan', token: tA, payload: { ids: ids } }).error.code, 'FORBIDDEN');
+  const th = ok(gas.post({ action: 'hasil.list', token: tSA, payload: { id_sesi: s6.id, terhapus: true } }));
+  assert.strictEqual(th.baris.length, 2); assert.ok(th.baris[0].dihapus.oleh === 'hasiladm');
+  assert.strictEqual(ok(gas.post({ action: 'hasil.list', token: tA, payload: { id_sesi: s6.id, terhapus: true } })).baris.some((x) => x.dihapus), false, 'admin biasa tidak bisa melihat yang terhapus');
+  assert.strictEqual(ok(gas.post({ action: 'hasil.pulihkan', token: tSA, payload: { ids: ids } })).dipulihkan, 2);
+  const pulih = ok(gas.post({ action: 'hasil.list', token: tSA, payload: { id_sesi: s6.id } })).baris;
+  assert.strictEqual(pulih.length, 1, 'data yang diperbaiki admin tetap satu peserta'); assert.strictEqual(pulih[0].total_percobaan, 3);
+});
 uji('jalur cepat kuis: mulai & kirim tanpa lock skrip; id_klien mencegah percobaan ganda', () => {
   const s5 = ok(gas.post({ action: 'sesi.simpan', token: tSA, payload: { sesi: { nama_sesi: 'Batch 200', kategori_soal: ['APD'], jumlah_soal: 5, mode_soal: 'acak', batas_waktu_menit: 10 }, publikasikan: true } }));
   gas.stat.kunci = 0;

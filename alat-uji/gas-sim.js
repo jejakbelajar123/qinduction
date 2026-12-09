@@ -83,6 +83,7 @@ function createGas(opts) {
         }
         return rg;
       },
+      setValue: (v) => rg.setValues([[v]]),
       clearContent: () => { for (let i = 0; i < nr; i++) { const row = sh.data[r - 1 + i]; if (row) for (let j = 0; j < nc; j++) row[c - 1 + j] = ''; } return rg; },
       setNumberFormat: (f) => { for (let j = 0; j < nc; j++) sh.fmt[c + j] = f; return rg; },
       setFontWeight: () => rg, setBackground: () => rg,
