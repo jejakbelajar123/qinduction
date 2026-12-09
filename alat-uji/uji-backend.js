@@ -173,7 +173,9 @@ uji('kirim ulang (koneksi putus) → hasil sama, tidak dinilai dua kali', () => 
   const r = ok(gas.post({ action: 'kuis.kirim', payload: { id_hasil: mulai.id_hasil, kunci: mulai.kunci, jawaban: {} } }));
   assert.strictEqual(r.skor, 70);
   assert.strictEqual(gas.tabel('AntreanEmail').length, 1);
-  assert.strictEqual(gas.tabel('StatSoal').reduce((s, x) => s + x.dijawab, 0), 10);
+  const h = gas.tabel('Hasil')[0];
+  assert.strictEqual(String(h.soal_ids).split(',').length, 10, 'soal_ids tercatat untuk statistik');
+  assert.strictEqual(String(h.salah_ids).split(',').length, 3, 'salah_ids tercatat');
 });
 uji('email.kuras mengirim email berisi koreksi (di luar lock)', () => {
   const r = ok(gas.post({ action: 'email.kuras', payload: {} }));
@@ -217,14 +219,19 @@ uji('kirim setelah waktu habis + toleransi → Kedaluwarsa', () => {
 });
 
 console.log('\n6. Admin: hasil, dashboard, pengaturan, kelola admin');
-uji('hasil.list: tanggal/jam tercatat, NIK utuh untuk superadmin', () => {
+uji('hasil.list: satu baris per peserta (percobaan terakhir), tanggal/jam tercatat, NIK utuh untuk superadmin', () => {
   const d = ok(gas.post({ action: 'hasil.list', token, payload: {} }));
-  const b = d.baris.find((x) => x.id === mulai.id_hasil);
+  const budi = d.baris.filter((x) => x.email === 'budi@contoh.com');
+  assert.strictEqual(budi.length, 1, 'Budi hanya muncul sekali');
+  const b = budi[0];
+  assert.notStrictEqual(b.id, mulai.id_hasil, 'bukan percobaan pertama');
+  assert.ok(b.total_percobaan >= 4 && b.status === 'Selesai');
   assert.ok(b.tanggal && b.jam_mulai && b.jam_selesai);
   assert.strictEqual(b.nik, '3507123456780001');
 });
 let adminBaru;
 uji('superadmin membuat admin; admin melihat NIK tersamar & tidak bisa buka Kelola Admin', () => {
+  assert.strictEqual(gas.post({ action: 'auth.boot', token, payload: { _fresh: true } }).ok, true);
   adminBaru = ok(gas.post({ action: 'admin.simpan', token, payload: { admin: { email: 'hse@contoh.com', nama: 'Admin HSE', peran: 'admin' } } }));
   assert.ok(adminBaru.sandiAwal && adminBaru.sandiAwal.length === 12);
   const t2 = ok(gas.post({ action: 'auth.login', payload: { email: 'hse@contoh.com', sandi: adminBaru.sandiAwal } })).token;
@@ -240,7 +247,7 @@ uji('superadmin terakhir tidak bisa menurunkan diri', () => {
 });
 uji('dashboard: KPI, tren, distribusi, soal sulit', () => {
   const d = ok(ukur('dash.data', () => gas.post({ action: 'dash.data', token, payload: {} })));
-  assert.strictEqual(d.kpi.percobaan, 3); assert.strictEqual(d.kpi.peserta, 1); assert.strictEqual(d.tren.length, 30); assert.strictEqual(d.distribusi.length, 10);
+  assert.strictEqual(d.kpi.percobaan, 1, 'hasil akhir: 1 per peserta per sesi'); assert.strictEqual(d.kpi.peserta, 1); assert.strictEqual(d.tren.length, 30); assert.strictEqual(d.distribusi.length, 10);
   assert.ok(Array.isArray(d.soal_sulit) && d.per_kategori.length > 0); // soal_sulit butuh ≥3 jawaban per soal (acak)
 });
 uji('pengaturan: validasi + simpan', () => {
@@ -283,6 +290,184 @@ uji('pindai (dry-run) lalu jalankan; ulang = tidak ada duplikat', () => {
   assert.ok(gas.tabel('Peserta').some((x) => x.id === 'PLAMA1'));
   const ulang = ok(gas.post({ action: 'migrasi.pindai', token: t, payload: { sumber: lama.getId() } }));
   assert.strictEqual(ulang.laporan.Peserta.ditambah, 0);
+});
+
+console.log('\n8. v1.1: hasil terakhir, kunci lulus, ganti email, opsi AI, gambar soal');
+const sandiSA = /Sandi baru superadmin \S+ : (\S+)/.exec(gas.logs.join('\n'))[1];
+const tSA = ok(gas.post({ action: 'auth.login', payload: { email: 'bagus@contoh.com', sandi: sandiSA } })).token;
+const s2 = ok(gas.post({ action: 'sesi.simpan', token: tSA, payload: { sesi: { nama_sesi: 'Batch Lulus', kategori_soal: ['APD'], jumlah_soal: 5, mode_soal: 'acak', batas_waktu_menit: 0 }, publikasikan: true } }));
+const rudi = { nama: 'Rudi Hartono', email: 'rudi@contoh.com', posisi: 'Rigger', nik: '3507123456780099', tempat_lahir: 'Kediri', tanggal_lahir: '1990-01-02', setuju: true };
+function kerjakan(idt, benarSemua) {
+  const m = ok(gas.post({ action: 'kuis.mulai', payload: { sesi: s2.token_url, identitas: idt } }));
+  const snap = JSON.parse(gas.tabel('HasilDetail').find((x) => x.id === m.id_hasil).soal_json), jaw = {};
+  snap.forEach((q) => { jaw[q.id] = benarSemua ? q.k : 'ABCD'.replace(q.k, '')[0]; });
+  return ok(gas.post({ action: 'kuis.kirim', payload: { id_hasil: m.id_hasil, kunci: m.kunci, jawaban: jaw } }));
+}
+let lulusRudi;
+uji('hasil & dashboard hanya memakai percobaan terakhir', () => {
+  const a = kerjakan(rudi, false);
+  assert.strictEqual(a.skor, 0); assert.strictEqual(a.sisa_percobaan, 2);
+  lulusRudi = kerjakan(rudi, true);
+  assert.strictEqual(lulusRudi.skor, 100); assert.strictEqual(lulusRudi.lulus, true);
+  assert.strictEqual(lulusRudi.sisa_percobaan, 0, 'lulus → tidak ada sisa percobaan'); assert.strictEqual(lulusRudi.terkunci_lulus, true);
+  const d = ok(gas.post({ action: 'hasil.list', token: tSA, payload: { id_sesi: s2.id } }));
+  assert.strictEqual(d.baris.length, 1); assert.strictEqual(d.baris[0].skor, 100); assert.strictEqual(d.baris[0].total_percobaan, 2);
+  assert.strictEqual(d.baris[0].terkunci_lulus, true);
+  const dash = ok(gas.post({ action: 'dash.data', token: tSA, payload: { id_sesi: s2.id } }));
+  assert.strictEqual(dash.kpi.percobaan, 1); assert.strictEqual(dash.kpi.rata_skor, 100); assert.strictEqual(dash.kpi.tingkat_lulus, 100);
+  assert.strictEqual(dash.distribusi[9].jumlah, 1); assert.strictEqual(dash.distribusi[0].jumlah, 0, 'percobaan pertama (skor 0) tidak dihitung');
+  assert.strictEqual(dash.per_kategori.reduce((s, x) => s + x.dijawab, 0), 5, 'statistik soal hanya dari percobaan terakhir');
+  const det = ok(gas.post({ action: 'hasil.detail', token: tSA, payload: { id: d.baris[0].id } }));
+  assert.strictEqual(det.riwayat.length, 2); assert.strictEqual(det.peserta.terkunci_lulus, true);
+});
+uji('peserta lulus terkunci: email sama, atau NIK sama dengan email lain', () => {
+  const a = gas.post({ action: 'kuis.mulai', payload: { sesi: s2.token_url, identitas: rudi } });
+  assert.strictEqual(a.error.code, 'SUDAH_LULUS'); assert.ok(/sudah lulus/.test(a.error.message) && /skor 100/.test(a.error.message));
+  assert.strictEqual(gas.post({ action: 'kuis.mulai', payload: { sesi: s2.token_url, identitas: Object.assign({}, rudi, { email: 'rudi.lain@contoh.com' }) } }).error.code, 'SUDAH_LULUS');
+  assert.strictEqual(gas.post({ action: 'kuis.mulai', payload: { sesi: s2.token_url, identitas: Object.assign({}, rudi, { nik: '3507123456780098' }) } }).error.code, 'SUDAH_LULUS');
+  const lain = ok(gas.post({ action: 'kuis.mulai', payload: { sesi: s2.token_url, identitas: Object.assign({}, rudi, { nama: 'Orang Lain', email: 'lain@contoh.com', nik: '3507123456780097' }) } }));
+  assert.ok(lain.id_hasil, 'peserta lain tetap bisa');
+});
+uji('reset jatah oleh admin membuka kunci lulus', () => {
+  const pid = gas.tabel('Peserta').find((x) => x.email === 'rudi@contoh.com').id;
+  const r = ok(gas.post({ action: 'peserta.resetJatah', token: tSA, payload: { id_peserta: pid, id_sesi: s2.id } }));
+  assert.strictEqual(r.buka_kunci, true);
+  ok(gas.post({ action: 'kuis.mulai', payload: { sesi: s2.token_url, identitas: rudi } }));
+});
+uji('soal format baru: jawaban benar + 3 pilihan salah, posisi kunci konsisten', () => {
+  const g = gas.post({ action: 'soal.simpan', token: tSA, payload: { soal: { kategori: 'APD', kesulitan: 'mudah', pertanyaan: 'Helm pengaman melindungi bagian?', jawaban_benar: 'Kepala', opsi_salah: ['Kaki', 'kaki', ''] } } });
+  assert.strictEqual(g.error.code, 'VALIDATION'); assert.ok(g.error.fields.opsi_salah_2 && g.error.fields.opsi_salah_3);
+  const posisi = {};
+  for (let i = 0; i < 8; i++) {
+    const r = ok(gas.post({ action: 'soal.simpan', token: tSA, payload: { soal: { kategori: 'APD', kesulitan: 'mudah', pertanyaan: 'Helm pengaman melindungi bagian? ' + i, jawaban_benar: 'Kepala', opsi_salah: ['Kaki', 'Tangan', 'Mata'] } } }));
+    const s = gas.tabel('Soal').find((x) => x.id === r.id);
+    assert.strictEqual(s['opsi_' + s.kunci.toLowerCase()], 'Kepala');
+    posisi[s.kunci] = 1;
+  }
+  assert.ok(Object.keys(posisi).length >= 2, 'posisi jawaban benar diacak');
+  const s0 = gas.tabel('Soal').find((x) => x.pertanyaan === 'Helm pengaman melindungi bagian? 0');
+  ok(gas.post({ action: 'soal.simpan', token: tSA, payload: { soal: { id: s0.id, kategori: 'APD', kesulitan: 'sedang', pertanyaan: s0.pertanyaan, jawaban_benar: 'Kepala pekerja', opsi_salah: ['Kaki', 'Tangan', 'Mata'] } } }));
+  const s1 = gas.tabel('Soal').find((x) => x.id === s0.id);
+  assert.strictEqual(s1.kunci, s0.kunci, 'ubah soal mempertahankan huruf kunci');
+  assert.strictEqual(s1['opsi_' + s1.kunci.toLowerCase()], 'Kepala pekerja');
+});
+uji('opsi otomatis tanpa kunci AI → dari bank soal (3 berbeda, bukan jawaban benar)', () => {
+  const r = ok(gas.post({ action: 'soal.opsiAI', token: tSA, payload: { pertanyaan: 'Alat pelindung untuk telinga di area bising adalah?', jawaban: 'Ear plug', kategori: 'APD', kesulitan: 'sedang' } }));
+  assert.strictEqual(r.sumber, 'bank'); assert.strictEqual(r.opsi.length, 3);
+  assert.strictEqual(new Set(r.opsi.map((x) => x.toLowerCase())).size, 3);
+  assert.ok(!r.opsi.some((x) => x.toLowerCase() === 'ear plug')); assert.ok(/belum diatur/.test(r.pesan));
+  assert.strictEqual(gas.post({ action: 'soal.opsiAI', token: tSA, payload: { pertanyaan: '', jawaban: '' } }).error.code, 'VALIDATION');
+});
+let tAdm;
+uji('kunci Gemini: hanya superadmin, diuji dulu, tidak pernah bocor ke admin', () => {
+  const adm = ok(gas.post({ action: 'admin.simpan', token: tSA, payload: { admin: { email: 'ops@contoh.com', nama: 'Admin Ops', peran: 'admin' } } }));
+  tAdm = ok(gas.post({ action: 'auth.login', payload: { email: 'ops@contoh.com', sandi: adm.sandiAwal } })).token;
+  assert.strictEqual(gas.post({ action: 'ai.simpan', token: tAdm, payload: { kunci_api: 'AIzaSyD-contohcontohcontoh123' } }).error.code, 'FORBIDDEN');
+  assert.ok(gas.post({ action: 'ai.simpan', token: tSA, payload: { kunci_api: 'x' } }).error.fields.kunci_api);
+  gas.opts.fetch = (url) => ({ code: 403, body: '{"error":{"message":"API key not valid"}}' });
+  assert.ok(gas.post({ action: 'ai.simpan', token: tSA, payload: { kunci_api: 'AIzaSyD-contohcontohcontoh123' } }).error.fields.kunci_api);
+  gas.opts.fetch = (url) => ({ code: 200, body: { models: [] } });
+  const r = ok(gas.post({ action: 'ai.simpan', token: tSA, payload: { kunci_api: 'AIzaSyD-contohcontohcontoh123' } }));
+  assert.strictEqual(r.aktif, true); assert.strictEqual(gas.props.GEMINI_API_KEY, 'AIzaSyD-contohcontohcontoh123');
+  const st = ok(gas.post({ action: 'ai.status', token: tAdm, payload: {} }));
+  assert.strictEqual(st.aktif, true); assert.ok(!('samaran' in st));
+  assert.ok(!JSON.stringify(ok(gas.post({ action: 'log.list', token: tSA, payload: {} }))).includes('contohcontohcontoh123'), 'kunci tidak masuk log');
+});
+uji('opsi dari Gemini: model pertama 404 → model berikutnya, kunci di header bukan URL', () => {
+  gas.fetchLog.length = 0;
+  gas.opts.fetch = (url, p) => {
+    if (/gemini-flash-lite-latest:generateContent/.test(url)) return { code: 404, body: '{}' };
+    if (/gemini-flash-latest:generateContent/.test(url)) {
+      const prompt = JSON.parse(p.payload).contents[0].parts[0].text;
+      assert.ok(/Jawaban benar: Ear plug/.test(prompt));
+      return { code: 200, body: { candidates: [{ content: { parts: [{ text: '```json\n{"opsi_salah": ["A. Kacamata las", "Sarung tangan karet", "Masker N95", "Ear plug"]}\n```' }] } }] } };
+    }
+    return { code: 500, body: '{}' };
+  };
+  const r = ok(gas.post({ action: 'soal.opsiAI', token: tAdm, payload: { pertanyaan: 'Alat pelindung untuk telinga di area bising adalah?', jawaban: 'Ear plug', kategori: 'APD', kesulitan: 'sedang' } }));
+  assert.strictEqual(r.sumber, 'ai');
+  assert.deepStrictEqual(r.opsi, ['Kacamata las', 'Sarung tangan karet', 'Masker N95']);
+  assert.ok(gas.fetchLog.every((x) => !/key=/.test(x.url) && x.params.headers['x-goog-api-key']));
+  assert.strictEqual(gas.props.GEMINI_MODEL, 'gemini-flash-latest', 'model yang berhasil diingat');
+  gas.opts.fetch = () => ({ code: 429, body: '{}' });
+  const q = ok(gas.post({ action: 'soal.opsiAI', token: tAdm, payload: { pertanyaan: 'Alat pelindung untuk telinga di area bising adalah?', jawaban: 'Ear plug', kategori: 'APD' } }));
+  assert.strictEqual(q.sumber, 'bank'); assert.ok(/Kuota/.test(q.pesan));
+});
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+uji('unggah gambar → Drive publik; soal bergambar tampil di kuis & pembahasan', () => {
+  assert.strictEqual(gas.post({ action: 'soal.unggahGambar', token: tAdm, payload: { data: PNG, tipe: 'image/gif' } }).error.code, 'VALIDATION');
+  const up = ok(gas.post({ action: 'soal.unggahGambar', token: tAdm, payload: { data: PNG, tipe: 'image/png' } }));
+  assert.ok(/thumbnail\?id=/.test(up.url));
+  const f = gas.drive.files[up.id];
+  assert.strictEqual(f.akses, 'ANYONE_WITH_LINK:VIEW'); assert.ok(gas.props.GAMBAR_FOLDER_ID);
+  const up2 = ok(gas.post({ action: 'soal.unggahGambar', token: tAdm, payload: { data: PNG, tipe: 'image/png' } }));
+  assert.strictEqual(Object.keys(gas.drive.folders).length, 1, 'folder dipakai ulang');
+  gas.drive.gagalBagikan = true;
+  assert.ok(/dibagikan publik/.test(gas.post({ action: 'soal.unggahGambar', token: tAdm, payload: { data: PNG, tipe: 'image/png' } }).error.message));
+  gas.drive.gagalBagikan = false;
+  const id = ok(gas.post({ action: 'soal.simpan', token: tAdm, payload: { soal: { kategori: 'Rambu K3', kesulitan: 'mudah', pertanyaan: 'Arti rambu pada gambar adalah?', jawaban_benar: 'Wajib memakai helm', opsi_salah: ['Dilarang merokok', 'Jalur evakuasi', 'Awas listrik'], gambar: up.id } } })).id;
+  assert.strictEqual(gas.post({ action: 'soal.simpan', token: tAdm, payload: { soal: { id, kategori: 'Rambu K3', kesulitan: 'mudah', pertanyaan: 'Arti rambu pada gambar adalah?', jawaban_benar: 'Wajib memakai helm', opsi_salah: ['Dilarang merokok', 'Jalur evakuasi', 'Awas listrik'], gambar: '../x' } } }).error.code, 'VALIDATION');
+  const daftar = ok(gas.post({ action: 'soal.list', token: tAdm, payload: {} })).find((x) => x.id === id);
+  assert.strictEqual(daftar.gambar, up.id); assert.ok(daftar.gambar_url);
+  const s3 = ok(gas.post({ action: 'sesi.simpan', token: tSA, payload: { sesi: { nama_sesi: 'Rambu', kategori_soal: ['Rambu K3'], jumlah_soal: 1, mode_soal: 'urut', batas_waktu_menit: 0 }, publikasikan: true } }));
+  const m = ok(gas.post({ action: 'kuis.mulai', payload: { sesi: s3.token_url, identitas: Object.assign({}, rudi, { nik: '3507123456780055', email: 'rambu@contoh.com' }) } }));
+  assert.ok(m.soal[0].gambar && m.soal[0].gambar.indexOf(up.id) > 0);
+  const k = ok(gas.post({ action: 'kuis.kirim', payload: { id_hasil: m.id_hasil, kunci: m.kunci, jawaban: {} } }));
+  assert.ok(k.pembahasan[0].gambar);
+  ok(gas.post({ action: 'email.kuras', payload: {} }));
+  assert.ok(gas.stat.email.some((e) => e.to === 'rambu@contoh.com' && e.htmlBody.includes(up.id)), 'gambar ikut di email koreksi');
+  const sAi = gas.fetchLog.length;
+  gas.opts.fetch = (url, p) => {
+    const parts = JSON.parse(p.payload).contents[0].parts;
+    assert.ok(parts[1] && parts[1].inlineData && parts[1].inlineData.mimeType === 'image/png', 'gambar dikirim ke Gemini');
+    return { code: 200, body: { candidates: [{ content: { parts: [{ text: '{"opsi_salah":["Dilarang merokok","Jalur evakuasi","Awas listrik"]}' }] } }] } };
+  };
+  const ai = ok(gas.post({ action: 'soal.opsiAI', token: tAdm, payload: { pertanyaan: 'Arti rambu pada gambar adalah?', jawaban: 'Wajib memakai helm', kategori: 'Rambu K3', gambar: up.id } }));
+  assert.strictEqual(ai.sumber, 'ai'); assert.ok(gas.fetchLog.length > sAi);
+});
+uji('ganti email: hanya berlaku setelah tautan di email baru dibuka', () => {
+  const ops = ok(gas.post({ action: 'admin.list', token: tSA, payload: {} })).find((a) => a.email === 'ops@contoh.com');
+  const sa = ok(gas.post({ action: 'admin.list', token: tSA, payload: {} })).find((a) => a.peran === 'superadmin');
+  assert.strictEqual(gas.post({ action: 'admin.mintaGantiEmail', token: tAdm, payload: { id: sa.id, email_baru: 'x@contoh.com', asal: 'https://qinduction.vercel.app/admin' } }).error.code, 'FORBIDDEN');
+  assert.strictEqual(gas.post({ action: 'admin.simpan', token: tSA, payload: { admin: { id: ops.id, email: 'langsung@contoh.com', nama: 'Admin Ops', peran: 'admin' } } }).error.code, 'VALIDATION', 'email tidak bisa diganti langsung');
+  assert.ok(gas.post({ action: 'admin.mintaGantiEmail', token: tAdm, payload: { email_baru: 'bagus@contoh.com', asal: 'https://qinduction.vercel.app/admin' } }).error.fields.email_baru, 'email admin lain ditolak');
+  assert.strictEqual(gas.post({ action: 'admin.mintaGantiEmail', token: tAdm, payload: { email_baru: 'ops2@contoh.com', asal: 'javascript:alert(1)' } }).error.code, 'VALIDATION');
+  const n0 = gas.stat.email.length;
+  const r1 = ok(gas.post({ action: 'admin.mintaGantiEmail', token: tAdm, payload: { email_baru: 'ops.lama@contoh.com', asal: 'https://qinduction.vercel.app/admin' } }));
+  const link1 = /href="([^"]+)"/.exec(gas.stat.email[n0].htmlBody)[1].replace(/&amp;/g, '&');
+  const r2 = ok(gas.post({ action: 'admin.mintaGantiEmail', token: tAdm, payload: { email_baru: 'Ops.Baru@Contoh.com', asal: 'https://qinduction.vercel.app/admin?x=1#/dashboard' } }));
+  assert.strictEqual(r2.email_baru, 'ops.baru@contoh.com');
+  const m = gas.stat.email[gas.stat.email.length - 1];
+  assert.strictEqual(m.to, 'ops.baru@contoh.com');
+  const link = /href="([^"]+)"/.exec(m.htmlBody)[1].replace(/&amp;/g, '&');
+  assert.ok(link.startsWith('https://qinduction.vercel.app/admin#verifikasi-email='), link);
+  const t = link.split('#verifikasi-email=')[1], t1 = link1.split('#verifikasi-email=')[1];
+  assert.deepStrictEqual(ok(gas.post({ action: 'auth.akun', token: tAdm, payload: {} })).email_tertunda.email, 'ops.baru@contoh.com');
+  assert.strictEqual(ok(gas.post({ action: 'admin.list', token: tSA, payload: {} })).find((a) => a.id === ops.id).email_tertunda.email, 'ops.baru@contoh.com');
+  assert.strictEqual(gas.tabel('Admin').find((a) => a.id === ops.id).email, 'ops@contoh.com', 'belum berubah sebelum verifikasi');
+  assert.strictEqual(gas.post({ action: 'admin.verifikasiEmail', payload: { t: t.slice(0, -2) + 'xx' } }).error.code, 'TOKEN_TIDAK_VALID');
+  assert.strictEqual(gas.post({ action: 'admin.verifikasiEmail', payload: { t: t1 } }).error.code, 'TOKEN_TIDAK_VALID', 'tautan lama tidak berlaku setelah ada permintaan baru');
+  const v = ok(gas.post({ action: 'admin.verifikasiEmail', payload: { t } }));
+  assert.strictEqual(v.email, 'ops.baru@contoh.com');
+  assert.strictEqual(gas.tabel('Admin').find((a) => a.id === ops.id).email, 'ops.baru@contoh.com');
+  assert.strictEqual(gas.post({ action: 'auth.akun', token: tAdm, payload: {} }).error.code, 'AUTH_REQUIRED', 'sesi lama dicabut');
+  assert.ok(gas.stat.email.some((e) => e.to === 'ops@contoh.com' && /telah diganti/.test(e.subject)), 'email lama diberi tahu');
+  assert.strictEqual(ok(gas.post({ action: 'admin.verifikasiEmail', payload: { t } })).sudah, true, 'klik ulang aman');
+  assert.strictEqual(gas.post({ action: 'admin.verifikasiEmail', payload: { t: tokenSesiPalsu() } }).error.code, 'TOKEN_TIDAK_VALID', 'token sesi tidak bisa dipakai');
+  function tokenSesiPalsu() { return tSA; }
+});
+uji('data lama v1.0 dirapikan saat setup ulang (soal_ids & kunci lulus)', () => {
+  const sh = gas.db().getSheetByName('Hasil')._sh, head = sh.data[0], iS = head.indexOf('soal_ids'), iL = head.indexOf('salah_ids');
+  const baris = sh.data.find((r) => r && r[head.indexOf('status')] === 'Selesai' && r[head.indexOf('lulus')] === true);
+  const id = baris[0], soalAsli = baris[iS];
+  baris[iS] = ''; baris[iL] = '';
+  const shJ = gas.db().getSheetByName('Jatah')._sh, hJ = shJ.data[0], jid = baris[head.indexOf('id_peserta')] + '_' + baris[head.indexOf('id_sesi')];
+  const rj = shJ.data.find((r) => r && r[0] === jid);
+  rj[hJ.indexOf('lulus_pada')] = ''; rj[hJ.indexOf('id_hasil_lulus')] = ''; rj[hJ.indexOf('direset_pada')] = '';
+  gas.run('setupAppEnvironment');
+  assert.strictEqual(gas.tabel('Hasil').find((x) => x.id === id).soal_ids, soalAsli);
+  assert.ok(gas.tabel('Jatah').find((x) => x.id === jid).lulus_pada);
+  assert.ok(/disesuaikan v1.1/.test(gas.logs.join('\n')));
 });
 
 console.log('\nUkuran Sheets per aksi (simulator):');

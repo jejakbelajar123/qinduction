@@ -172,15 +172,63 @@ function createGas(opts) {
     base64Encode: (x) => toBuf(x).toString('base64'),
     base64EncodeWebSafe: (x) => toBuf(x).toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
     base64DecodeWebSafe: (s) => toSigned(Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64')),
-    newBlob: (bytes) => ({ getDataAsString: () => toBuf(bytes).toString('utf8') }),
+    base64Decode: (s) => { if (!/^[A-Za-z0-9+/=\s]*$/.test(s)) throw new Error('Invalid base64'); return toSigned(Buffer.from(s, 'base64')); },
+    newBlob: (bytes, tipe, nama) => {
+      const b = { _bytes: bytes, _tipe: tipe || 'application/octet-stream', _nama: nama || '' };
+      b.getDataAsString = () => toBuf(bytes).toString('utf8');
+      b.getBytes = () => bytes;
+      b.getContentType = () => b._tipe;
+      b.getName = () => b._nama;
+      b.setName = (n) => { b._nama = n; return b; };
+      return b;
+    },
     formatDate
+  };
+
+  /* ---------- Drive (tiruan) ---------- */
+  const drive = { folders: {}, files: {}, seq: 0, gagalBagikan: false };
+  function idDrive(awalan) { drive.seq++; return awalan + String(drive.seq).padStart(4, '0') + 'xxxxxxxxxxxxxxxxxxxxxxxx'; }
+  function makeFile(blob) {
+    const f = { id: idDrive('F'), blob, akses: 'PRIVATE', trashed: false };
+    drive.files[f.id] = f;
+    return {
+      getId: () => f.id, getName: () => blob.getName(), getBlob: () => blob,
+      setSharing: (a, p) => { if (drive.gagalBagikan) throw new Error('Sharing dibatasi domain'); f.akses = a + ':' + p; },
+      setTrashed: (t) => { f.trashed = t; }
+    };
+  }
+  const DriveApp = {
+    Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' },
+    createFolder: (nama) => {
+      const fo = { id: idDrive('D'), nama, trashed: false, isi: [] };
+      drive.folders[fo.id] = fo;
+      return folderApi(fo);
+    },
+    getFolderById: (id) => { const fo = drive.folders[id]; if (!fo) throw new Error('Folder tidak ada'); return folderApi(fo); },
+    getFileById: (id) => { const f = drive.files[id]; if (!f) throw new Error('Berkas tidak ada'); return { getBlob: () => f.blob, getId: () => f.id }; }
+  };
+  function folderApi(fo) {
+    return {
+      getId: () => fo.id, isTrashed: () => fo.trashed, setDescription: () => { },
+      createFile: (blob) => { const f = makeFile(blob); fo.isi.push(f.getId()); return f; }
+    };
+  }
+
+  /* ---------- UrlFetchApp (tiruan): opts.fetch(url, params) → { code, body } ---------- */
+  const fetchLog = [];
+  const UrlFetchApp = {
+    fetch: (url, params) => {
+      fetchLog.push({ url, params });
+      const r = opts.fetch ? opts.fetch(url, params || {}) : { code: 500, body: '{}' };
+      return { getResponseCode: () => r.code, getContentText: () => (typeof r.body === 'string' ? r.body : JSON.stringify(r.body)) };
+    }
   };
 
   /* ---------- Lain-lain ---------- */
   const logs = [];
   const triggers = [];
   const sandbox = {
-    SpreadsheetApp, CacheService, PropertiesService, LockService, Utilities,
+    SpreadsheetApp, CacheService, PropertiesService, LockService, Utilities, DriveApp, UrlFetchApp,
     Session: { getScriptTimeZone: () => TZ, getEffectiveUser: () => ({ getEmail: () => opts.owner || 'pemilik@contoh.com' }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (s) => ({ setMimeType() { return this; }, getContent: () => s }) },
     MailApp: {
@@ -220,7 +268,7 @@ function createGas(opts) {
     const sh = db().getSheetByName(nama)._sh, head = sh.data[0] || [];
     return sh.data.slice(1).filter((r) => r && r.some((v) => !isEmpty(v))).map((r) => { const o = {}; head.forEach((h, i) => { o[h] = r[i]; }); return o; });
   }
-  return { run, post, get, ukur, stat, logs, props, cacheStore, triggers, db, tabel, SpreadsheetApp, buatSpreadsheet: makeSpreadsheet };
+  return { run, post, get, ukur, stat, logs, props, cacheStore, triggers, db, tabel, SpreadsheetApp, buatSpreadsheet: makeSpreadsheet, drive, fetchLog, opts };
 }
 
 module.exports = { createGas };

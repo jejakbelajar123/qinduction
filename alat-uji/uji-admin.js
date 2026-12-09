@@ -19,6 +19,8 @@ const awal = HP ? 'hp' : 'pc';
   page.on('pageerror', (e) => galat.push('pageerror: ' + e.message + ' @ ' + String(e.stack).split('\n').slice(1, 3).join(' | ')));
   page.on('console', (m) => { if (m.type() === 'error') galat.push('console: ' + m.text()); });
   await page.route('**/js/config.js*', (r) => r.fulfill({ contentType: 'application/javascript', body: "window.CONFIG={GAS_API_URL:'http://localhost:8099/exec'};" }));
+  const RAMBU = fs.readFileSync(path.join(__dirname, 'contoh-rambu.png'));
+  await page.route('https://drive.google.com/thumbnail*', (r) => r.fulfill({ contentType: 'image/png', body: RAMBU }));
   const catatan = async () => (await (await fetch('http://localhost:8099/_catatan')).json()).map((x) => x.aksi);
   await catatan();
   const ukur = async (label, aksi, tunggu) => {
@@ -72,10 +74,15 @@ const awal = HP ? 'hp' : 'pc';
   await page.click('[data-aksi="tambah"]');
   await page.fill('#qKat', 'APD');
   await page.fill('#qTanya', 'Warna helm untuk tamu di area proyek umumnya?');
-  await page.fill('#qOa', 'Hitam'); await page.fill('#qOb', 'Putih'); await page.fill('#qOc', 'Ungu'); await page.fill('#qOd', 'Merah muda');
-  await page.click('[data-kunci="B"]');
+  await page.screenshot({ path: path.join(OUT, awal + '-a6a-form-soal-kosong.png') });
+  await page.setInputFiles('#qBerkas', { name: 'rambu.png', mimeType: 'image/png', buffer: RAMBU });
+  await page.waitForSelector('.pratinjau-gambar:not(.sibuk) img', { timeout: 15000 });
+  await page.fill('#qBenar', 'Putih');
+  await page.locator('#qJelas').click();   // blur → pilihan salah dibuat otomatis
+  await page.waitForFunction(() => ['#qSalah0', '#qSalah1', '#qSalah2'].every((x) => document.querySelector(x).value.trim()), null, { timeout: 15000 });
+  hasil['pilihan salah otomatis'] = { opsi: await page.evaluate(() => [0, 1, 2].map((i) => document.querySelector('#qSalah' + i).value)), ket: await page.textContent('#qAiKet') };
   await page.fill('#qJelas', 'Tamu biasanya memakai helm putih atau sesuai ketentuan site.');
-  await page.screenshot({ path: path.join(OUT, awal + '-a6-form-soal.png') });
+  await page.screenshot({ path: path.join(OUT, awal + '-a6-form-soal.png'), fullPage: true });
   await ukur('simpan soal baru', () => page.click('#qSimpan'), '.toast.sukses');
   await page.screenshot({ path: path.join(OUT, awal + '-a7-soal.png') });
 
@@ -93,7 +100,13 @@ const awal = HP ? 'hp' : 'pc';
   await pdf.saveAs(path.join(OUT, 'hasil.pdf'));
 
   await ukur('buka Pengaturan', () => nav('pengaturan'), '#formK');
+  await page.waitForSelector('#aiStatus .kotak-pesan');
+  await page.locator('#panelAi').scrollIntoViewIfNeeded();
   await page.screenshot({ path: path.join(OUT, awal + '-a10-pengaturan.png') });
+  await page.fill('#aiKunci', 'bukan-kunci');
+  await page.click('#aiSimpan');
+  await page.waitForSelector('[data-f="kunci_api"].salah');
+  hasil['kunci AI tidak valid ditolak'] = await page.textContent('[data-f="kunci_api"] .galat');
   await ukur('buka Kelola Admin', () => nav('admin'), '.kartu-sesi');
   await page.click('[data-aksi="baru"]');
   await page.fill('#aNama', 'Rina HSE');
@@ -102,6 +115,26 @@ const awal = HP ? 'hp' : 'pc';
   await page.waitForSelector('.sandi-tampil');
   await page.screenshot({ path: path.join(OUT, awal + '-a11-sandi-admin.png') });
   await page.click('.lembar [data-tutup]');
+  /* Ganti email admin: tautan konfirmasi ke email baru */
+  await page.waitForTimeout(1500);
+  await page.locator('.kartu-sesi', { hasText: 'Rina HSE' }).locator('[data-aksi="email"]').click();
+  await page.fill('#eBaru', 'rina.baru@contoh.com');
+  await page.click('#tEmail');
+  await page.waitForSelector('#emailTertunda .kotak-pesan');
+  await page.screenshot({ path: path.join(OUT, awal + '-a11b-ganti-email.png') });
+  await page.click('.lembar [data-tutup]');
+  await page.waitForSelector('.chip.kuning');
+  const surat = (await (await fetch('http://localhost:8099/_email')).json()).filter((m) => m.to === 'rina.baru@contoh.com').pop();
+  const tautan = /href="([^"]+)"/.exec(surat.html)[1].replace(/&amp;/g, '&');
+  hasil['tautan konfirmasi'] = tautan.slice(0, 60) + '…';
+  const ctx2 = await b.newContext({ viewport: { width: 420, height: 860 } });
+  const hal2 = await ctx2.newPage();   // perangkat lain (belum masuk), seperti membuka tautan dari HP
+  await hal2.route('**/js/config.js*', (r) => r.fulfill({ contentType: 'application/javascript', body: "window.CONFIG={GAS_API_URL:'http://localhost:8099/exec'};" }));
+  await hal2.goto(tautan);
+  await hal2.waitForSelector('.kotak-pesan.ok');
+  hasil['konfirmasi email'] = { pesan: await hal2.textContent('.kotak-pesan.ok'), emailTerisi: await hal2.inputValue('#email'), hashBersih: !/verifikasi/.test(hal2.url()) };
+  await hal2.screenshot({ path: path.join(OUT, awal + '-a11c-email-terkonfirmasi.png') });
+  await ctx2.close();
   await ukur('buka Log', () => nav('log'), '#badanLog tr');
   await page.screenshot({ path: path.join(OUT, awal + '-a12-log.png') });
 

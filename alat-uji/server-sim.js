@@ -26,16 +26,30 @@ for (let i = 0; i < 36; i++) {
   snap.forEach((q) => { jaw[q.id] = Math.random() < pintar ? q.k : 'ABCD'.replace(q.k, '')[i % 3]; });
   gas.post({ action: 'kuis.kirim', payload: { id_hasil: m.id_hasil, kunci: m.kunci, jawaban: jaw } });
 }
+/* v1.1: peserta yang sudah lulus (untuk uji layar "sudah lulus") */
+const lulusDulu = { nama: 'Lulus Dulu', email: 'lulus@contoh.com', posisi: 'Supervisor', nik: '3507999988887777', tempat_lahir: 'Gresik', tanggal_lahir: '1988-08-08', setuju: true };
+(function () {
+  const m = gas.post({ action: 'kuis.mulai', payload: { sesi: s.token_url, identitas: lulusDulu } }).data;
+  const snap = JSON.parse(gas.tabel('HasilDetail').find((x) => x.id === m.id_hasil).soal_json), jaw = {};
+  snap.forEach((q) => { jaw[q.id] = q.k; });
+  gas.post({ action: 'kuis.kirim', payload: { id_hasil: m.id_hasil, kunci: m.kunci, jawaban: jaw } });
+})();
+/* v1.1: soal bergambar + sesi khusus gambar */
+const png = fs.readFileSync(path.join(__dirname, 'contoh-rambu.png')).toString('base64');
+const up = gas.post({ action: 'soal.unggahGambar', token, payload: { data: png, tipe: 'image/png' } }).data;
+gas.post({ action: 'soal.simpan', token, payload: { soal: { kategori: 'Rambu K3', kesulitan: 'mudah', pertanyaan: 'Rambu biru bergambar helm seperti di atas artinya?', jawaban_benar: 'Wajib memakai helm pengaman', opsi_salah: ['Dilarang memakai helm', 'Area penyimpanan helm', 'Hati-hati benda jatuh'], penjelasan: 'Rambu lingkaran biru adalah rambu wajib (mandatory).', gambar: up.id } } });
+const sg = gas.post({ action: 'sesi.simpan', token, payload: { sesi: { nama_sesi: 'Pengenalan Rambu', kategori_soal: ['Rambu K3'], jumlah_soal: 1, mode_soal: 'urut', batas_waktu_menit: 0 }, publikasikan: true } }).data;
 gas.post({ action: 'email.kuras', payload: {} });
 const shH = gas.db().getSheetByName('Hasil')._sh, kol = shH.data[0].indexOf('tanggal_mengerjakan');
 shH.data.slice(1).forEach((r, i) => { if (r && r[0]) { const d = new Date(Date.now() - (i % 20) * 864e5); r[kol] = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); } });
 gas.run('bersihkanCache');
-fs.writeFileSync(path.join(__dirname, 'sim-info.json'), JSON.stringify({ sandi, email: 'bagus@contoh.com', sesi: s.token_url, id_sesi: s.id }, null, 2));
+fs.writeFileSync(path.join(__dirname, 'sim-info.json'), JSON.stringify({ sandi, email: 'bagus@contoh.com', sesi: s.token_url, id_sesi: s.id, sesiGambar: sg.token_url, lulusDulu }, null, 2));
 
 http.createServer((req, res) => {
   const kirim = (code, body, tipe) => { res.writeHead(code, { 'Content-Type': tipe || 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(body); };
   if (req.method === 'OPTIONS') { catatan.push({ t: Date.now(), aksi: 'OPTIONS (preflight!)' }); return kirim(405, '{}'); }
   if (req.url.startsWith('/_catatan')) return kirim(200, JSON.stringify(catatan.splice(0)));
+  if (req.url.startsWith('/_email')) return kirim(200, JSON.stringify(gas.stat.email.map((m) => ({ to: m.to, subject: m.subject, html: m.htmlBody || '' }))));
   if (!req.url.startsWith('/exec')) return kirim(404, '{}');
   if (req.method === 'GET') {
     const q = Object.fromEntries(new URL(req.url, 'http://x').searchParams);
