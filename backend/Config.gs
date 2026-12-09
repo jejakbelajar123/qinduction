@@ -3,7 +3,7 @@
  * hanya ada di Script Properties (lihat Keamanan.gs & Setup.gs). */
 
 var APP_NAMA = 'QInduction';
-var APP_VERSION = '1.3.0';
+var APP_VERSION = '1.4.0';
 
 /* Mode tabel:
  *  - 'memori' : seluruh tab dimuat ke memori + cache berversi (cepat dibaca, untuk tabel kecil-sedang)

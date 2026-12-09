@@ -67,6 +67,10 @@ function setupAppEnvironment() {
       Logger.log('👤 Akun admin sudah ada, tidak diubah.');
     }
 
+    /* Patokan bank soal (cadangan yang bisa dipulihkan superadmin) — dibuat sekali bila belum ada */
+    bersihkanCache(); _DB = {};
+    if (pastikanPatokan_()) { flush_(); Logger.log('🗂️ Patokan bank soal dibuat dari ' + (metaPatokan_() || {}).jumlah + ' soal saat ini.'); }
+
     /* 6. Pemicu berkala & cache */
     pasangPemicu();
     bersihkanCache();

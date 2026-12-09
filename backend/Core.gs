@@ -6,7 +6,7 @@ var _AKSI = null;
 function aksiSemua_() {
   if (!_AKSI) {
     _AKSI = {};
-    [aksiAuth_(), aksiPengaturan_(), aksiSoal_(), aksiSesi_(), aksiKuis_(), aksiHasil_(), aksiLaporan_(), aksiAdmin_(), aksiEmail_(), aksiMigrasi_(), aksiAi_()]
+    [aksiAuth_(), aksiPengaturan_(), aksiSoal_(), aksiSesi_(), aksiKuis_(), aksiHasil_(), aksiLaporan_(), aksiAdmin_(), aksiEmail_(), aksiMigrasi_(), aksiAi_(), aksiPatokan_()]
       .forEach(function (m) { Object.keys(m).forEach(function (k) { _AKSI[k] = m[k]; }); });
   }
   return _AKSI;
