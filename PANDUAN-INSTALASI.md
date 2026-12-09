@@ -1,4 +1,4 @@
-# Panduan Instalasi QInduction v1.0.0
+# Panduan Instalasi QInduction v1.1.0
 
 QInduction adalah aplikasi kuis induction K3. Peserta mengerjakan kuis dari HP lewat tautan atau kode QR, admin mengelola bank soal, sesi, dan hasil dari portal admin. Backend berjalan di Google Apps Script dengan Google Sheets sebagai database, dan frontend berupa situs statis di GitHub Pages.
 
@@ -8,7 +8,7 @@ Versi interaktif panduan ini (dengan tombol salin nama & isi tiap berkas backend
 
 ```text
 qinduction/
-├── backend/            17 berkas untuk Google Apps Script (jangan diunggah ke GitHub)
+├── backend/            18 berkas untuk Google Apps Script (jangan diunggah ke GitHub)
 ├── frontend/           situs statis untuk GitHub Pages
 │   ├── index.html      laman peserta (kuis)
 │   ├── admin.html      portal admin
@@ -46,8 +46,9 @@ qinduction/
    | 15 | Migrasi.gs | Pembaruan skema & migrasi data |
    | 16 | Setup.gs | Setup, reset sandi, pemicu |
    | 17 | SeedSoal.gs | 200 soal K3 awal |
+   | 18 | Ai.gs | Asisten pilihan jawaban salah (Gemini) |
 
-4. Pilih fungsi **setupAppEnvironment** (berkas `Setup.gs`) → **Jalankan** → izinkan akses. Fungsi ini membuat spreadsheet `Database QInduction` (11 tab), memasukkan 200 soal, membuat akun superadmin, menyimpan rahasia di Script Properties, dan memasang pemicu email tiap 5 menit.
+4. Pilih fungsi **setupAppEnvironment** (berkas `Setup.gs`) → **Jalankan** → izinkan akses (Sheets, kirim email, pemicu, Google Drive untuk gambar soal, dan akses internet untuk Gemini). Fungsi ini membuat spreadsheet `Database QInduction` (11 tab), memasukkan 200 soal, membuat akun superadmin, menyimpan rahasia di Script Properties, dan memasang pemicu email tiap 5 menit.
 5. **Catat email dan sandi superadmin** dari Log eksekusi. Sandi hanya tampil sekali.
 6. **Deploy → Deployment baru → Aplikasi web**: Jalankan sebagai **Saya**, akses **Siapa saja**. Salin URL yang berakhiran `/exec`.
 7. Buka URL itu di browser. Berhasil bila tampil teks yang diawali `{"ok":true`.
@@ -86,6 +87,7 @@ Jangan unggah lewat tombol "Upload files" di web GitHub, karena struktur folder 
 4. **Sesi Kuis → Sesi baru**: nama, kategori, jumlah soal, urutan (acak/urut), batas waktu → **Simpan & publikasikan** → **Unduh QR (PNG)**.
 5. Uji sebagai peserta: pindai QR, isi data diri, kerjakan, cek email dan menu **Hasil Peserta**.
 6. (Opsional) **Kelola Admin → Tambah admin**.
+7. (Opsional, disarankan) **Pengaturan → Asisten AI**: buat kunci API gratis di <https://aistudio.google.com/apikey>, tempel, lalu **Simpan & uji kunci**. Tanpa kunci, pilihan salah diambil dari bank soal.
 
 Buka portal admin dari alamat GitHub Pages, bukan dari berkas di laptop. Tautan & QR sesi dibuat dari alamat situs yang sedang dibuka.
 
@@ -97,14 +99,19 @@ Buka portal admin dari alamat GitHub Pages, bukan dari berkas di laptop. Tautan 
 | Batas waktu | Diatur per sesi (0 = tanpa batas). Hitung mundur dimulai saat peserta menekan **Mulai kuis**; waktu mulai dicatat server. Saat habis, jawaban dikirim otomatis (toleransi jaringan 2 menit). |
 | Penilaian | Dilakukan di server. Kunci jawaban tidak pernah dikirim ke HP peserta sebelum kuis selesai. Urutan pilihan bisa diacak per peserta. |
 | Koreksi | Setelah selesai, soal yang salah menampilkan jawaban peserta (merah), jawaban benar (hijau), dan penjelasan. Koreksi yang sama ikut di email hasil. |
-| Percobaan | Dihitung per peserta (NIK + email) per sesi. Admin bisa mereset jatah dari detail hasil. Kuis yang terputus bisa dilanjutkan selama waktu masih ada. |
+| Percobaan | Dihitung per peserta (NIK + email) per sesi. Kuis yang terputus bisa dilanjutkan selama waktu masih ada. |
+| Sudah lulus | Peserta yang lulus (email **atau** NIK yang sama) tidak bisa mengerjakan sesi itu lagi. Admin bisa membuka kuncinya lewat **Reset jatah** di detail hasil. |
+| Hasil terakhir | Tabel hasil, dashboard, Excel, dan PDF memakai percobaan terakhir tiap peserta per sesi. Percobaan sebelumnya tetap tersimpan dan terlihat di **Riwayat** pada detail hasil. |
+| Tambah soal | Admin mengisi pertanyaan, kategori, tingkat kesulitan, dan jawaban benar. Tiga pilihan salah dibuat otomatis oleh Gemini (bisa diubah). Posisi jawaban benar diacak. |
+| Gambar soal | Diunggah dari form soal, dikecilkan otomatis, disimpan di folder Google Drive `QInduction - Gambar Soal` (bisa dilihat siapa saja yang punya tautan), tampil di kuis, koreksi, dan email hasil. |
+| Ganti email admin | Admin mengganti emailnya sendiri lewat **Akun**; superadmin bisa mengganti email admin lain di **Kelola Admin**. Email baru berlaku setelah tautan konfirmasi yang dikirim ke email baru dibuka (berlaku 24 jam). Email lama diberi pemberitahuan. |
 | Waktu pengerjaan | Tanggal (`yyyy-MM-dd`), jam mulai, jam selesai (WIB), dan durasi tersimpan di tab `Hasil`. Ekspor Excel/PDF menampilkan tanggal dalam format DD-MM-YYYY. |
 | Laporan | Dashboard (tren, sebaran skor, kelulusan per posisi, soal paling sering salah, penguasaan per kategori), tabel hasil ber-filter, unduh Excel (.xlsx) dan PDF. |
 | Peran | Superadmin: semua menu, NIK lengkap, kelola admin, log, migrasi. Admin: dashboard, sesi, soal, hasil (NIK tersamar), pengaturan. |
 
 ## Keamanan & data pribadi
 
-- Rahasia (secret sesi, hash sandi admin, ID spreadsheet) hanya disimpan di **Script Properties**, tidak di kode, tidak di Sheets, tidak di frontend. `js/config.js` hanya berisi URL `/exec`.
+- Rahasia (secret sesi, hash sandi admin, ID spreadsheet, kunci API Gemini) hanya disimpan di **Script Properties**, tidak di kode, tidak di Sheets, tidak di frontend. `js/config.js` hanya berisi URL `/exec`.
 - Sandi admin di-hash (HMAC-SHA256 iteratif + salt). Login dikunci 15 menit setelah 5 kali gagal.
 - Token login ditandatangani HMAC, berlaku 8 jam, diperbarui otomatis saat aktif, dan dicabut saat sandi diganti atau admin dinonaktifkan.
 - Isian yang diawali `=`, `+`, `-`, `@` disimpan sebagai teks (anti formula injection).
@@ -132,9 +139,19 @@ Buka portal admin dari alamat GitHub Pages, bukan dari berkas di laptop. Tautan 
 
 ## Memperbarui ke versi baru
 
-1. Tempel ulang berkas backend yang berubah, jalankan `migrasiSkema`, lalu **Deploy → Kelola deployment → ikon pensil → Versi baru → Deploy** (URL `/exec` tetap sama).
+1. Tempel ulang berkas backend yang berubah, jalankan `setupAppEnvironment` (aman diulang: menambah kolom baru dan merapikan data lama), lalu **Deploy → Kelola deployment → ikon pensil → Versi baru → Deploy** (URL `/exec` tetap sama).
 2. Frontend: ganti berkas, naikkan angka `?v=` di `index.html`/`admin.html` dan `VERSI` di `sw.js`, lalu `git add .` → `git commit -m "…"` → `git push`.
 3. Memindahkan data dari spreadsheet QInduction lama: **Pengaturan → Migrasi data** (superadmin). Pindai dulu (tidak menulis apa pun), lalu Jalankan. Spreadsheet lama hanya dibaca dan migrasi aman diulang.
+
+## Catatan rilis v1.1.0
+
+- Hasil peserta, dashboard, Excel, dan PDF hanya memakai percobaan terakhir; riwayat percobaan ada di detail hasil.
+- Peserta yang sudah lulus terkunci dari sesi yang sama (reset jatah oleh admin membuka kunci).
+- Ganti email admin dengan tautan konfirmasi ke email baru.
+- Form soal baru: cukup pertanyaan, kategori, kesulitan, dan jawaban benar; pilihan salah dibuat Gemini.
+- Gambar soal (Google Drive).
+- Izin baru saat setup: Google Drive dan akses internet (Gemini).
+- Perbaikan: klik apa pun di halaman Pengaturan tidak lagi menggambar ulang halaman (isian yang belum disimpan tidak hilang).
 
 ## Hasil uji sebelum rilis
 
