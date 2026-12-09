@@ -11,7 +11,7 @@ const catatan = [];
 /* Data awal uji: setup, login, satu sesi aktif */
 gas.run('setupAppEnvironment');
 const sandi = /Sandi : (\S+)/.exec(gas.logs.join('\n'))[1];
-const token = gas.post({ action: 'auth.login', payload: { email: 'bagus@contoh.com', sandi } }).data.token;
+const token = gas.post({ action: 'auth.login', payload: { username: 'superadmin', sandi } }).data.token;
 const s = gas.post({ action: 'sesi.simpan', token, payload: { sesi: { nama_sesi: 'Induction Batch Desember', kategori_soal: [], jumlah_soal: 5, mode_soal: 'acak', batas_waktu_menit: 10 }, publikasikan: true } }).data;
 gas.post({ action: 'sesi.simpan', token, payload: { sesi: { nama_sesi: 'Induction Kontraktor (draft)', kategori_soal: ['APD', 'Kerja di Ketinggian'], jumlah_soal: 15, mode_soal: 'urut', batas_waktu_menit: 20 } } });
 /* Data contoh: 36 peserta dengan skor bervariasi, tersebar 20 hari terakhir */
@@ -43,7 +43,7 @@ gas.post({ action: 'email.kuras', payload: {} });
 const shH = gas.db().getSheetByName('Hasil')._sh, kol = shH.data[0].indexOf('tanggal_mengerjakan');
 shH.data.slice(1).forEach((r, i) => { if (r && r[0]) { const d = new Date(Date.now() - (i % 20) * 864e5); r[kol] = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); } });
 gas.run('bersihkanCache');
-fs.writeFileSync(path.join(__dirname, 'sim-info.json'), JSON.stringify({ sandi, email: 'bagus@contoh.com', sesi: s.token_url, id_sesi: s.id, sesiGambar: sg.token_url, lulusDulu }, null, 2));
+fs.writeFileSync(path.join(__dirname, 'sim-info.json'), JSON.stringify({ sandi, username: 'superadmin', email: 'bagus@contoh.com', sesi: s.token_url, id_sesi: s.id, sesiGambar: sg.token_url, lulusDulu }, null, 2));
 
 http.createServer((req, res) => {
   const kirim = (code, body, tipe) => { res.writeHead(code, { 'Content-Type': tipe || 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(body); };

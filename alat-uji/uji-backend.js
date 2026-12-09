@@ -40,11 +40,11 @@ console.log('\n2. Login & boot');
 uji('ping doGet', () => { const r = gas.get(); assert.ok(r.ok && r.data.app === 'QInduction'); });
 let token, me;
 uji('login salah ditolak dengan sisa percobaan', () => {
-  const r = gas.post({ action: 'auth.login', payload: { email: 'bagus@contoh.com', sandi: 'salah123' } });
+  const r = gas.post({ action: 'auth.login', payload: { username: 'superadmin', sandi: 'salah123' } });
   assert.ok(!r.ok && r.error.code === 'AUTH_FAILED' && /Sisa percobaan: 4/.test(r.error.message));
 });
 uji('login benar + _sesudah boot dalam 1 panggilan', () => {
-  const r = ukur('login + boot (1 panggilan)', () => gas.post({ action: 'auth.login', payload: { email: 'BAGUS@contoh.com ', sandi, _sesudah: [['auth.boot', {}]] } }));
+  const r = ukur('login + boot (1 panggilan)', () => gas.post({ action: 'auth.login', payload: { username: 'SuperAdmin ', sandi, _sesudah: [['auth.boot', {}]] } }));
   const d = ok(r);
   token = d.token; me = d.me;
   assert.strictEqual(me.peran, 'superadmin');
@@ -232,9 +232,9 @@ uji('hasil.list: satu baris per peserta (percobaan terakhir), tanggal/jam tercat
 let adminBaru;
 uji('superadmin membuat admin; admin melihat NIK tersamar & tidak bisa buka Kelola Admin', () => {
   assert.strictEqual(gas.post({ action: 'auth.boot', token, payload: { _fresh: true } }).ok, true);
-  adminBaru = ok(gas.post({ action: 'admin.simpan', token, payload: { admin: { email: 'hse@contoh.com', nama: 'Admin HSE', peran: 'admin' } } }));
+  adminBaru = ok(gas.post({ action: 'admin.simpan', token, payload: { admin: { username: 'hse', email: 'hse@contoh.com', nama: 'Admin HSE', peran: 'admin' } } }));
   assert.ok(adminBaru.sandiAwal && adminBaru.sandiAwal.length === 12);
-  const t2 = ok(gas.post({ action: 'auth.login', payload: { email: 'hse@contoh.com', sandi: adminBaru.sandiAwal } })).token;
+  const t2 = ok(gas.post({ action: 'auth.login', payload: { username: 'hse', sandi: adminBaru.sandiAwal } })).token;
   const d = ok(gas.post({ action: 'hasil.list', token: t2, payload: {} }));
   assert.ok(/^3507•+0001$/.test(d.baris[0].nik), 'NIK tersamar: ' + d.baris[0].nik);
   assert.strictEqual(gas.post({ action: 'admin.list', token: t2, payload: {} }).error.code, 'FORBIDDEN');
@@ -264,14 +264,14 @@ uji('ganti sandi mencabut token lama dan memberi token baru', () => {
   ok(gas.post({ action: 'auth.boot', token, payload: {} }));
 });
 uji('brute force: 5x gagal → terkunci', () => {
-  for (let i = 0; i < 4; i++) gas.post({ action: 'auth.login', payload: { email: 'bagus@contoh.com', sandi: 'x' + i } });
-  const r = gas.post({ action: 'auth.login', payload: { email: 'bagus@contoh.com', sandi: 'xx' } });
+  for (let i = 0; i < 4; i++) gas.post({ action: 'auth.login', payload: { username: 'superadmin', sandi: 'x' + i } });
+  const r = gas.post({ action: 'auth.login', payload: { username: 'superadmin', sandi: 'xx' } });
   assert.strictEqual(r.error.code, 'LOCKED');
-  assert.strictEqual(gas.post({ action: 'auth.login', payload: { email: 'bagus@contoh.com', sandi: 'SandiBaru2026' } }).error.code, 'LOCKED');
+  assert.strictEqual(gas.post({ action: 'auth.login', payload: { username: 'superadmin', sandi: 'SandiBaru2026' } }).error.code, 'LOCKED');
   gas.run('resetSandiSuperadmin');
 });
 uji('log aktivitas tercatat tanpa rahasia', () => {
-  const t = ok(gas.post({ action: 'auth.login', payload: { email: 'bagus@contoh.com', sandi: /Sandi baru superadmin \S+ : (\S+)/.exec(gas.logs.join('\n'))[1] } })).token;
+  const t = ok(gas.post({ action: 'auth.login', payload: { username: 'superadmin', sandi: /Sandi baru superadmin — username: \S+ · sandi: (\S+)/.exec(gas.logs.join('\n'))[1] } })).token;
   const l = ok(gas.post({ action: 'log.list', token: t, payload: {} }));
   assert.ok(l.length > 5);
   assert.ok(!JSON.stringify(l).includes(adminBaru.sandiAwal));
@@ -279,7 +279,7 @@ uji('log aktivitas tercatat tanpa rahasia', () => {
 
 console.log('\n7. Migrasi dari spreadsheet lama');
 uji('pindai (dry-run) lalu jalankan; ulang = tidak ada duplikat', () => {
-  const t = ok(gas.post({ action: 'auth.login', payload: { email: 'bagus@contoh.com', sandi: /Sandi baru superadmin \S+ : (\S+)/.exec(gas.logs.join('\n'))[1] } })).token;
+  const t = ok(gas.post({ action: 'auth.login', payload: { username: 'superadmin', sandi: /Sandi baru superadmin — username: \S+ · sandi: (\S+)/.exec(gas.logs.join('\n'))[1] } })).token;
   const lama = gas.buatSpreadsheet('QInduction lama');
   const sh = lama.insertSheet('Peserta');
   sh.getRange(1, 1, 3, 4).setValues([['id', 'nama', 'email', 'jumlah_percobaan'], ['PLAMA1', 'Andi', 'andi@contoh.com', 2], ['PLAMA2', 'Rina', 'rina@contoh.com', 1]]);
@@ -293,8 +293,8 @@ uji('pindai (dry-run) lalu jalankan; ulang = tidak ada duplikat', () => {
 });
 
 console.log('\n8. v1.1: hasil terakhir, kunci lulus, ganti email, opsi AI, gambar soal');
-const sandiSA = /Sandi baru superadmin \S+ : (\S+)/.exec(gas.logs.join('\n'))[1];
-const tSA = ok(gas.post({ action: 'auth.login', payload: { email: 'bagus@contoh.com', sandi: sandiSA } })).token;
+const sandiSA = /Sandi baru superadmin — username: \S+ · sandi: (\S+)/.exec(gas.logs.join('\n'))[1];
+const tSA = ok(gas.post({ action: 'auth.login', payload: { username: 'superadmin', sandi: sandiSA } })).token;
 const s2 = ok(gas.post({ action: 'sesi.simpan', token: tSA, payload: { sesi: { nama_sesi: 'Batch Lulus', kategori_soal: ['APD'], jumlah_soal: 5, mode_soal: 'acak', batas_waktu_menit: 0 }, publikasikan: true } }));
 const rudi = { nama: 'Rudi Hartono', email: 'rudi@contoh.com', posisi: 'Rigger', nik: '3507123456780099', tempat_lahir: 'Kediri', tanggal_lahir: '1990-01-02', setuju: true };
 function kerjakan(idt, benarSemua) {
@@ -360,8 +360,8 @@ uji('opsi otomatis tanpa kunci AI → dari bank soal (3 berbeda, bukan jawaban b
 });
 let tAdm;
 uji('kunci Gemini: hanya superadmin, diuji dulu, tidak pernah bocor ke admin', () => {
-  const adm = ok(gas.post({ action: 'admin.simpan', token: tSA, payload: { admin: { email: 'ops@contoh.com', nama: 'Admin Ops', peran: 'admin' } } }));
-  tAdm = ok(gas.post({ action: 'auth.login', payload: { email: 'ops@contoh.com', sandi: adm.sandiAwal } })).token;
+  const adm = ok(gas.post({ action: 'admin.simpan', token: tSA, payload: { admin: { username: 'ops', email: 'ops@contoh.com', nama: 'Admin Ops', peran: 'admin' } } }));
+  tAdm = ok(gas.post({ action: 'auth.login', payload: { username: 'ops', sandi: adm.sandiAwal } })).token;
   assert.strictEqual(gas.post({ action: 'ai.simpan', token: tAdm, payload: { kunci_api: 'AIzaSyD-contohcontohcontoh123' } }).error.code, 'FORBIDDEN');
   const pendek = ok(gas.post({ action: 'ai.simpan', token: tSA, payload: { kunci_api: 'x y' } }));
   assert.strictEqual(pendek.tersimpan, false); assert.ok(/bukan kunci API/.test(pendek.catatan.judul));
@@ -508,6 +508,36 @@ uji('kategori: tambah, ganti nama (soal & sesi ikut), hapus dengan pindah / hapu
   const s4 = ok(gas.post({ action: 'sesi.simpan', token: tSA, payload: { sesi: { nama_sesi: 'Khusus Rambu', kategori_soal: ['Rambu K3'], jumlah_soal: 1, mode_soal: 'urut', batas_waktu_menit: 0 }, publikasikan: true } }));
   assert.ok(/satu-satunya kategori/.test(gas.post({ action: 'kategori.hapus', token: tSA, payload: { nama: 'Rambu K3', hapus_soal: true } }).error.message), 'sesi tidak boleh kehilangan semua kategorinya');
   function tAdmLagi() { return tSA; }
+});
+uji('login pakai username (bukan email); ganti username dikonfirmasi lewat email admin', () => {
+  assert.strictEqual(gas.post({ action: 'auth.login', payload: { username: 'bagus@contoh.com', sandi: sandiSA } }).error.code, 'AUTH_FAILED', 'email tidak bisa dipakai login');
+  assert.ok(gas.post({ action: 'admin.simpan', token: tSA, payload: { admin: { username: 'Ada Spasi', email: 'x1@contoh.com', nama: 'Admin X', peran: 'admin' } } }).error.fields.username);
+  assert.ok(gas.post({ action: 'admin.simpan', token: tSA, payload: { admin: { username: 'superadmin', email: 'x2@contoh.com', nama: 'Admin X', peran: 'admin' } } }).error.fields.username, 'username unik');
+  const b = ok(gas.post({ action: 'admin.simpan', token: tSA, payload: { admin: { username: 'Budi.K3', email: 'budi@contoh.com', nama: 'Budi', peran: 'admin' } } }));
+  assert.strictEqual(b.username, 'budi.k3');
+  const tB = ok(gas.post({ action: 'auth.login', payload: { username: 'budi.k3', sandi: b.sandiAwal } })).token;
+  assert.strictEqual(ok(gas.post({ action: 'auth.boot', token: tB, payload: {} })).me.username, 'budi.k3');
+  assert.ok(gas.post({ action: 'admin.simpan', token: tSA, payload: { admin: { id: b.id, username: 'budi.baru', email: 'budi@contoh.com', nama: 'Budi', peran: 'admin' } } }).error.fields.username, 'ubah langsung ditolak');
+  const n0 = gas.stat.email.length;
+  const r = ok(gas.post({ action: 'admin.mintaGantiUsername', token: tB, payload: { username_baru: 'budi.hse', asal: 'https://qinduction.vercel.app/admin.html' } }));
+  assert.strictEqual(r.username_baru, 'budi.hse');
+  const m = gas.stat.email[n0];
+  assert.strictEqual(m.to, 'budi@contoh.com', 'tautan dikirim ke email admin');
+  assert.ok(ok(gas.post({ action: 'auth.akun', token: tB, payload: {} })).username_tertunda.username === 'budi.hse');
+  assert.ok(ok(gas.post({ action: 'auth.login', payload: { username: 'budi.k3', sandi: b.sandiAwal } })).token, 'sebelum konfirmasi, username lama tetap berlaku');
+  const tk = /#verifikasi-username=([\w.-]+)/.exec(m.htmlBody)[1];
+  assert.strictEqual(ok(gas.post({ action: 'admin.verifikasiUsername', payload: { t: tk } })).username, 'budi.hse');
+  assert.strictEqual(gas.post({ action: 'auth.login', payload: { username: 'budi.k3', sandi: b.sandiAwal } }).error.code, 'AUTH_FAILED');
+  ok(gas.post({ action: 'auth.login', payload: { username: 'budi.hse', sandi: b.sandiAwal } }));
+  assert.strictEqual(gas.post({ action: 'auth.boot', token: tB, payload: {} }).error.code, 'AUTH_REQUIRED', 'sesi lama dicabut');
+  assert.strictEqual(gas.post({ action: 'admin.verifikasiUsername', payload: { t: tk + 'x' } }).error.code, 'TOKEN_TIDAK_VALID');
+  /* admin lama tanpa username diberi username otomatis saat setup */
+  const sh = gas.db().getSheetByName('Admin')._sh, iU = sh.data[0].indexOf('username');
+  const baris = sh.data.find((x) => x && x[sh.data[0].indexOf('email')] === 'budi@contoh.com');
+  baris[iU] = '';
+  gas.run('setupAppEnvironment');
+  assert.ok(/Username login untuk Budi \(budi@contoh.com\): budi/.test(gas.logs.join('\n')));
+  ok(gas.post({ action: 'auth.login', payload: { username: 'budi', sandi: b.sandiAwal } }));
 });
 uji('jalur cepat kuis: mulai & kirim tanpa lock skrip; id_klien mencegah percobaan ganda', () => {
   const s5 = ok(gas.post({ action: 'sesi.simpan', token: tSA, payload: { sesi: { nama_sesi: 'Batch 200', kategori_soal: ['APD'], jumlah_soal: 5, mode_soal: 'acak', batas_waktu_menit: 10 }, publikasikan: true } }));
