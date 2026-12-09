@@ -162,7 +162,14 @@
       simpanId(d);
       var b = $('#tombolMulai');
       b.classList.add('memuat'); b.disabled = true;
-      QI.T('kuis.mulai', { sesi: S.kode, identitas: d }).then(function (r) {
+      /* id_klien: sama untuk setiap ulangan permintaan ini, sehingga server tidak membuat percobaan ganda */
+      var kId = 'qi_klien_' + S.kode, idKlien = '';
+      try { idKlien = sessionStorage.getItem(kId) || ''; if (!idKlien) { idKlien = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); sessionStorage.setItem(kId, idKlien); } } catch (x) { idKlien = Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+      var ramai = false;
+      QI.T('kuis.mulai', { sesi: S.kode, identitas: d, id_klien: idKlien }, { bolehUlang: true, ulangMaks: 7, batasMs: 30000, saatUlang: function (n) {
+        if (!ramai) { ramai = true; QI.toast('Server sedang ramai, mencoba lagi otomatis…', '', 3500); }
+      } }).then(function (r) {
+        try { sessionStorage.removeItem(kId); } catch (x) { }
         var lama = ambilP(), deadline = r.batas_ms ? Date.now() + (r.batas_ms - r.server_ms) : 0;
         S.p = {
           id_hasil: r.id_hasil, kunci: r.kunci, soal: r.soal, jawaban: (lama && lama.id_hasil === r.id_hasil) ? lama.jawaban : {},
@@ -277,7 +284,10 @@
     var el = tampil('<div class="pahlawan">' + Maskot.svg('mikir', 130) + '<h1>' + (otomatis ? 'Waktu habis!' : 'Menilai jawabanmu') + '</h1><p class="sub">Tunggu sebentar ya…</p><div class="titik-muat" aria-hidden="true"><i></i><i></i><i></i></div></div>', { tengah: true });
     Maskot.gerak(el.querySelector('.maskot'), 'goyang');
     var mulai = Date.now();
-    QI.T('kuis.kirim', { id_hasil: p.id_hasil, kunci: p.kunci, jawaban: p.jawaban }, { bolehUlang: true }).then(function (r) {
+    var sub = el.querySelector('.sub');
+    QI.T('kuis.kirim', { id_hasil: p.id_hasil, kunci: p.kunci, jawaban: p.jawaban }, { bolehUlang: true, ulangMaks: 8, batasMs: 30000, saatUlang: function (n) {
+      if (sub) sub.textContent = 'Server sedang ramai, mencoba lagi otomatis (' + n + ')… Jawabanmu aman.';
+    } }).then(function (r) {
       return QI.jeda(Math.max(0, 900 - (Date.now() - mulai))).then(function () { return r; });
     }).then(function (r) {
       hapusP();
@@ -386,7 +396,9 @@
   });
 
   /* ---------- Mulai ---------- */
-  QI.API.onNq = QI.debounce(function () { QI.API.panggil('email.kuras', {}, { diam: true }).catch(function () { }); }, 600);
+  /* Pengiriman email dipicu dengan jeda acak 1–6 dtk agar tidak bertumpuk saat banyak peserta selesai bersamaan
+   * (pemicu berkala di server tetap memproses sisa antrean). */
+  QI.API.onNq = QI.debounce(function () { setTimeout(function () { QI.API.panggil('email.kuras', {}, { diam: true }).catch(function () { }); }, 1000 + Math.random() * 5000); }, 600);
   function mulai() {
     if (!QI.urlSiap()) return layarPesan({ ekspresi: 'kaget', judul: 'Konfigurasi belum lengkap', pesan: 'Alamat server (GAS_API_URL) di js/config.js belum diisi. Hubungi admin.' });
     QI.API.hangatkan('kuis');

@@ -138,8 +138,10 @@
       siap.then(function () { kartuQr(sesi).toBlob(function (blob) { Ekspor.unduh(blob, 'QR-' + String(sesi.nama_sesi).replace(/[^\w-]+/g, '-').slice(0, 40) + '.png'); }); });
     };
   }
+  var KAT_TERSIMPAN = [];   // daftar kategori dari server (termasuk kategori yang belum berisi soal)
   function kategoriAktif(soal) {
     var m = {};
+    KAT_TERSIMPAN.forEach(function (k) { m[k.nama] = { nama: k.nama, aktif: 0, total: 0 }; });
     soal.forEach(function (s) { m[s.kategori] = m[s.kategori] || { nama: s.kategori, aktif: 0, total: 0 }; m[s.kategori].total++; if (s.aktif) m[s.kategori].aktif++; });
     return Object.keys(m).sort().map(function (k) { return m[k]; });
   }
@@ -257,16 +259,18 @@
     if (ids) tulis('soal.urutan', { ids: ids }, { tanpaGambar: true }).catch(function (er) { QI.toast(er.message, 'galat'); Router.tampilkan({ diam: true }); });
   }, 800);
   Router.daftar('soal', {
-    muat: function () { return [['soal.list', {}]]; },
+    muat: function () { return [['soal.list', {}], ['kategori.list', {}]]; },
     render: function (ctx) {
       var h = ctx.hst;
       h.pilih = h.pilih || {};
-      return Q('soal.list', {}).then(function (soal) {
+      return Promise.all([Q('soal.list', {}), Q('kategori.list', {}).catch(function () { return []; })]).then(function (hasil) {
+        var soal = hasil[0];
+        KAT_TERSIMPAN = hasil[1] || [];
         if (ctx.basi()) return;
         soal = soal.slice().sort(function (a, b) { return a.urutan - b.urutan || String(a.id).localeCompare(String(b.id)); });
         var kat = kategoriAktif(soal), aktif = soal.filter(function (s) { return s.aktif; }).length;
         ctx.el.innerHTML = kepala('Bank Soal', soal.length + ' soal · ' + aktif + ' aktif · ' + kat.length + ' kategori',
-          '<button class="tombol putih kecil" type="button" data-aksi="impor">' + ikon('unggah', 16) + 'Impor CSV</button><button class="tombol putih kecil" type="button" data-aksi="ekspor">' + ikon('unduh', 16) + 'Ekspor CSV</button><button class="tombol kecil" type="button" data-aksi="tambah">' + ikon('plus', 16) + 'Tambah soal</button>') +
+          '<button class="tombol putih kecil" type="button" data-aksi="kategori">' + ikon('pensil', 16) + 'Kelola kategori</button><button class="tombol putih kecil" type="button" data-aksi="impor">' + ikon('unggah', 16) + 'Impor CSV</button><button class="tombol putih kecil" type="button" data-aksi="ekspor">' + ikon('unduh', 16) + 'Ekspor CSV</button><button class="tombol kecil" type="button" data-aksi="tambah">' + ikon('plus', 16) + 'Tambah soal</button>') +
           '<details class="panel"' + (h.bukaKat ? ' open' : '') + ' id="panelKat"><summary style="cursor:pointer;font-weight:800;color:var(--teks-kuat)">Aktif per kategori <span class="ringkas-baris">— centang sekali untuk satu kategori</span></summary><div class="kat-daftar" style="margin-top:12px">' +
           kat.map(function (k) { return '<div class="kat-baris"><div><b>' + esc(k.nama) + '</b><small>' + k.aktif + ' dari ' + k.total + ' aktif</small></div><label class="saklar" aria-label="Aktifkan semua soal ' + esc(k.nama) + '"><input type="checkbox" data-kat-aktif="' + esc(k.nama) + '"' + (k.aktif === k.total ? ' checked' : '') + '><span></span></label></div>'; }).join('') + '</div></details>' +
           '<div class="saring"><input type="search" id="cariSoal" placeholder="Cari pertanyaan atau ID…" value="' + esc(h.cari || '') + '" aria-label="Cari soal">' +
@@ -321,6 +325,7 @@
           var aksi = b.getAttribute('data-aksi');
           if (aksi === 'tambah') return bukaFormSoal(null, soal);
           if (aksi === 'impor') return bukaImpor();
+          if (aksi === 'kategori') return bukaKategori();
           if (aksi === 'ekspor') return Ekspor.csv(['id', 'kategori', 'kesulitan', 'pertanyaan', 'opsi_a', 'opsi_b', 'opsi_c', 'opsi_d', 'kunci', 'penjelasan', 'aktif', 'urutan'],
             soal.map(function (s) { return [s.id, s.kategori, s.kesulitan, s.pertanyaan, s.opsi_a, s.opsi_b, s.opsi_c, s.opsi_d, s.kunci, s.penjelasan, s.aktif ? 'TRUE' : 'FALSE', s.urutan]; }), 'bank-soal-k3-' + QI.hariIni() + '.csv');
           var cari = function (id) { return soal.filter(function (s) { return s.id === id; })[0]; };
@@ -349,6 +354,81 @@
       });
     }
   });
+  /* ---------- Kelola kategori: tambah, ganti nama, hapus (pindahkan / hapus soalnya) ---------- */
+  function bukaKategori() {
+    var l = QI.bukaLembar('<h3>Kelola kategori</h3><p class="ket">Kategori kosong tetap tersimpan dan bisa dipilih saat menambah soal atau membuat sesi.</p>' +
+      '<form class="tambah-kat" id="fKatBaru" novalidate><div class="isian" data-f="nama"><label for="katBaru" class="sr-only">Nama kategori baru</label><input id="katBaru" maxlength="60" placeholder="Nama kategori baru, mis. Ergonomi" autocomplete="off"><span class="galat"></span></div>' +
+      '<button class="tombol kecil" type="submit" id="katTambah">' + ikon('plus', 16) + 'Tambah</button></form>' +
+      '<ul class="daftar-kat" id="daftarKat"></ul><div class="aksi"><button class="tombol putih kecil" type="button" data-tutup>Tutup</button></div>', { label: 'Kelola kategori' });
+    function gambar() {
+      var ul = $('#daftarKat', l.el);
+      if (!ul) return;
+      ul.innerHTML = KAT_TERSIMPAN.length ? KAT_TERSIMPAN.map(function (k) {
+        return '<li><div class="nm">' + esc(k.nama) + '<small>' + (k.jumlah ? k.jumlah + ' soal · ' + k.aktif + ' aktif' : 'Belum ada soal') + '</small></div>' +
+          '<div class="ak"><button class="tmb" type="button" data-ganti="' + esc(k.nama) + '" aria-label="Ganti nama ' + esc(k.nama) + '">' + ikon('pensil') + '</button>' +
+          '<button class="tmb" type="button" data-hapus-kat="' + esc(k.nama) + '" aria-label="Hapus kategori ' + esc(k.nama) + '">' + ikon('hapus') + '</button></div></li>';
+      }).join('') : '<li><div class="nm">Belum ada kategori</div></li>';
+    }
+    function segarkan() { return QI.Data.ambil('kategori.list', {}, { paksa: true }).then(function (d) { KAT_TERSIMPAN = d || []; gambar(); }); }
+    gambar();
+    var f = $('#fKatBaru', l.el);
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var nama = $('#katBaru', l.el).value.trim(), b = $('#katTambah', l.el);
+      if (nama.length < 2) return A.tandaiGalat(f, { fields: { nama: 'Minimal 2 huruf' } });
+      A.tombolMuat(b, true);
+      tulis('kategori.simpan', { nama: nama }).then(function (r) {
+        A.tombolMuat(b, false); A.tandaiGalat(f, {}); $('#katBaru', l.el).value = '';
+        QI.toast('Kategori "' + r.nama + '" ditambahkan', 'sukses');
+        return segarkan();
+      }).catch(function (er) { A.tombolMuat(b, false); if (!A.tandaiGalat(f, er)) QI.toast(er.message, 'galat', 4000); });
+    };
+    l.el.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-ganti')) return gantiNama(b.getAttribute('data-ganti'));
+      if (b.hasAttribute('data-hapus-kat')) return hapusKat(b.getAttribute('data-hapus-kat'));
+    });
+    function gantiNama(lama) {
+      var g = QI.bukaLembar('<h3>Ganti nama kategori</h3><form class="form-grid" id="fGanti" novalidate><div class="isian" data-f="nama"><label for="katNama">Nama baru untuk "' + esc(lama) + '"</label><input id="katNama" maxlength="60" value="' + esc(lama) + '" autofocus><span class="bantuan">Semua soal dan sesi yang memakai kategori ini ikut diganti.</span><span class="galat"></span></div>' +
+        '<div class="aksi"><button class="tombol putih kecil" type="button" data-tutup>Batal</button><button class="tombol kecil" type="submit" id="katGantiOk">Simpan</button></div></form>', { label: 'Ganti nama kategori' });
+      var fg = $('#fGanti', g.el);
+      fg.onsubmit = function (e) {
+        e.preventDefault();
+        var baru = $('#katNama', g.el).value.trim(), b = $('#katGantiOk', g.el);
+        if (baru === lama) return g.tutup();
+        A.tombolMuat(b, true);
+        tulis('kategori.simpan', { nama_lama: lama, nama: baru }).then(function (r) {
+          g.tutup(); QI.toast('Kategori diganti menjadi "' + r.nama + '"' + (r.soal_diubah ? ' (' + r.soal_diubah + ' soal)' : ''), 'sukses');
+          return segarkan();
+        }).catch(function (er) { A.tombolMuat(b, false); if (!A.tandaiGalat(fg, er)) QI.toast(er.message, 'galat', 4000); });
+      };
+    }
+    function hapusKat(nama) {
+      var k = KAT_TERSIMPAN.filter(function (x) { return x.nama === nama; })[0] || { nama: nama, jumlah: 0 };
+      var lain = KAT_TERSIMPAN.filter(function (x) { return x.nama !== nama; });
+      if (!k.jumlah) {
+        return QI.konfirmasi({ judul: 'Hapus kategori "' + nama + '"?', pesan: 'Kategori ini belum berisi soal.', ya: 'Hapus', bahaya: true }).then(function (ya) {
+          if (!ya) return;
+          tulis('kategori.hapus', { nama: nama }).then(function () { QI.toast('Kategori dihapus', 'sukses'); return segarkan(); }).catch(function (er) { QI.toast(er.message, 'galat', 5000); });
+        });
+      }
+      var g = QI.bukaLembar('<h3>Hapus kategori "' + esc(nama) + '"</h3><p>Kategori ini berisi <b>' + k.jumlah + ' soal</b>. Apa yang dilakukan dengan soal-soalnya?</p>' +
+        '<div class="pilih-hapus">' +
+        (lain.length ? '<label class="opsi"><input type="radio" name="nasib" value="pindah" checked><span><b>Pindahkan soal</b> ke kategori: <select id="katTujuan" aria-label="Kategori tujuan">' + lain.map(function (x) { return '<option>' + esc(x.nama) + '</option>'; }).join('') + '</select></span></label>' : '') +
+        '<label class="opsi"><input type="radio" name="nasib" value="hapus"' + (lain.length ? '' : ' checked') + '><span><b>Hapus juga ' + k.jumlah + ' soalnya</b><br><small>Hasil peserta yang sudah ada tetap menyimpan salinan soal.</small></span></label></div>' +
+        '<div class="aksi"><button class="tombol putih kecil" type="button" data-tutup>Batal</button><button class="tombol kecil merah" type="button" id="katHapusOk">Hapus kategori</button></div>', { label: 'Hapus kategori' });
+      $('#katHapusOk', g.el).onclick = function () {
+        var b = this, nasib = ($('input[name="nasib"]:checked', g.el) || {}).value, payload = { nama: nama };
+        if (nasib === 'pindah') payload.pindah_ke = $('#katTujuan', g.el).value; else payload.hapus_soal = true;
+        A.tombolMuat(b, true);
+        tulis('kategori.hapus', payload).then(function (r) {
+          g.tutup(); QI.toast(r.dipindah ? r.dipindah + ' soal dipindah, kategori dihapus' : 'Kategori dan ' + r.dihapus + ' soal dihapus', 'sukses');
+          return segarkan();
+        }).catch(function (er) { A.tombolMuat(b, false); QI.toast(er.message, 'galat', 6000); });
+      };
+    }
+  }
   function hapusSoal(ids, h) {
     QI.konfirmasi({ judul: 'Hapus ' + ids.length + ' soal?', pesan: 'Soal dihapus dari bank soal. Hasil peserta yang sudah ada tetap menyimpan salinan soalnya. Bila ragu, nonaktifkan saja.', ya: 'Hapus', bahaya: true })
       .then(function (ya) { if (ya) tulis('soal.hapus', { ids: ids }).then(function (r) { h.pilih = {}; QI.toast(r.terhapus + ' soal dihapus', 'sukses'); }).catch(function (er) { QI.toast(er.message, 'galat'); }); });
@@ -661,9 +741,9 @@
         });
         html += '<div style="position:sticky;bottom:calc(84px + var(--aman-bawah));display:flex;justify-content:flex-end"><button class="tombol" type="submit" id="kSimpan">Simpan pengaturan</button></div></form>' +
           '<section class="panel form-grid" id="panelAi"><h3>' + ikon('ajaib', 18) + ' Asisten AI untuk soal (Gemini)</h3><p class="ket">Membuat 3 pilihan jawaban salah otomatis saat menambah soal. Teks soal dan gambarnya dikirim ke Google Gemini. Tanpa kunci, pilihan salah diambil dari bank soal.</p><div id="aiStatus"><div class="kerangka" style="height:44px"></div></div>' +
-          (A.Sesi.superadmin() ? '<form class="form-grid" id="formAi" novalidate><div class="isian" data-f="kunci_api"><label for="aiKunci">Kunci API Gemini</label><input id="aiKunci" type="password" autocomplete="off" spellcheck="false" placeholder="Tempel kunci API (biasanya diawali AIza…)">' +
+          (A.Sesi.superadmin() ? '<form class="form-grid" id="formAi" novalidate><div class="isian" data-f="kunci_api"><label for="aiKunci">Kunci API Gemini</label><input id="aiKunci" type="password" autocomplete="off" spellcheck="false" placeholder="Tempel kunci API (diawali AIza… atau AQ.…)">' +
             '<span class="bantuan">Buat gratis di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> (masuk dengan akun Google, klik Create API key, lalu salin). Kunci disimpan aman di server, tidak pernah tampil lagi utuh.</span><span class="galat"></span></div>' +
-            '<div class="baris-aksi"><button class="tombol kecil" type="submit" id="aiSimpan">Simpan & uji kunci</button><button class="tombol hantu kecil" type="button" id="aiHapus" hidden>Hapus kunci</button></div></form>' : '') + '</section>' +
+            '<div id="aiCatatan" aria-live="polite"></div><div class="baris-aksi"><button class="tombol kecil" type="submit" id="aiSimpan">Simpan & uji kunci</button><button class="tombol hantu kecil" type="button" id="aiHapus" hidden>Hapus kunci</button></div></form>' : '') + '</section>' +
           '<section class="panel form-grid"><h3>Tampilan portal admin</h3><div class="segmen" role="group" aria-label="Tema">' + [['sistem', 'Ikuti sistem'], ['terang', 'Terang'], ['gelap', 'Gelap']].map(function (t) { return '<button type="button" data-tema="' + t[0] + '" aria-pressed="' + (A.Tema.pilihan() === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div></section>';
         if (A.Sesi.superadmin()) html += '<section class="panel form-grid"><h3>Migrasi data dari spreadsheet QInduction lama</h3><p class="ket">Spreadsheet lama hanya dibaca. Pindai dulu untuk melihat jumlah data yang akan ditambah/diperbarui, lalu jalankan. Aman diulang tanpa data ganda.</p>' +
           '<div class="isian"><label for="mSumber">URL atau ID spreadsheet lama</label><input id="mSumber" placeholder="https://docs.google.com/spreadsheets/d/…/edit"></div><div class="baris-aksi"><button class="tombol putih kecil" type="button" id="mPindai">' + ikon('cari', 16) + 'Pindai</button><button class="tombol kecil" type="button" id="mJalan" disabled>Jalankan migrasi</button></div><div id="mHasil"></div></section>';
@@ -680,9 +760,23 @@
           tulis('konfig.simpan', { nilai: nilai }).then(function (r) { QI.toast(r.tersimpan + ' pengaturan disimpan', 'sukses'); }).catch(function (er) { A.tombolMuat(tb, false); if (!A.tandaiGalat(form, er)) QI.toast(er.message, 'galat'); else QI.toast(er.message, 'galat'); });
         };
         ctx.el.addEventListener('click', function (e) { var t = e.target.closest('button[data-tema]'); if (t) { A.Tema.terapkan(t.getAttribute('data-tema')); } });
+        /* Catatan diagnosis kunci Gemini: judul, penyebab, langkah perbaikan, dan detail teknis dari Google */
+        var catatanAi = function (c, jenis) {
+          var el = $('#aiCatatan', ctx.el);
+          if (!el) return;
+          if (!c) { el.innerHTML = ''; return; }
+          el.innerHTML = '<div class="catatan-ai ' + (jenis || 'gagal') + '" role="' + (jenis === 'info' ? 'status' : 'alert') + '"><b>' + esc(c.judul || 'Kunci belum bisa dipakai') + '</b>' +
+            (c.waktu ? '<small>Percobaan terakhir ' + esc(String(c.waktu).replace('T', ' ')) + '</small>' : '') +
+            (c.penyebab ? '<p>' + esc(c.penyebab) + '</p>' : '') +
+            (c.langkah && c.langkah.length ? '<p class="sub-judul">Cara memperbaiki:</p><ol>' + c.langkah.map(function (x) {
+              return '<li>' + esc(x).replace(/(https:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">buka tautan ini</a>') + '</li>';
+            }).join('') + '</ol>' : '') +
+            (c.detail ? '<details><summary>Detail teknis dari Google</summary><code>' + esc(c.detail) + '</code></details>' : '') + '</div>';
+        };
         var gambarAi = function (st) {
           var el = $('#aiStatus', ctx.el);
           if (!el) return;
+          if (st.catatan_terakhir && !$('#aiCatatan', ctx.el).innerHTML) catatanAi(st.catatan_terakhir, st.catatan_terakhir.tersimpan ? 'info' : 'gagal');
           el.innerHTML = st.aktif ? '<div class="kotak-pesan ok">' + ikon('cek', 16) + ' Aktif' + (st.samaran ? ' · kunci ' + esc(st.samaran) : '') + ' · model ' + esc(st.model) + '</div>' : '<div class="kotak-pesan kuning">Belum diatur — pilihan salah diambil dari bank soal.' + (A.Sesi.superadmin() ? '' : ' Minta superadmin mengisi kunci API.') + '</div>';
           if ($('#aiHapus', ctx.el)) $('#aiHapus', ctx.el).hidden = !st.aktif;
         };
@@ -694,15 +788,31 @@
             var b = $('#aiSimpan', ctx.el), k = $('#aiKunci', ctx.el).value.trim();
             if (!k) return A.tandaiGalat(fAi, { fields: { kunci_api: 'Tempel kunci API dulu' } });
             A.tombolMuat(b, true);
-            QI.T('ai.simpan', { kunci_api: k }).then(function (r) { A.tombolMuat(b, false); $('#aiKunci', ctx.el).value = ''; A.tandaiGalat(fAi, {}); QI.toast('Kunci Gemini tersimpan dan berfungsi', 'sukses'); return QI.T('ai.status', {}, { diam: true }).then(gambarAi); })
-              .catch(function (er) { A.tombolMuat(b, false); if (!A.tandaiGalat(fAi, er)) QI.toast(er.message, 'galat', 4000); });
+            catatanAi(null);
+            QI.T('ai.simpan', { kunci_api: k }, { batasMs: 90000 }).then(function (r) {
+              A.tombolMuat(b, false); A.tandaiGalat(fAi, {});
+              if (!r.tersimpan) {
+                catatanAi(r.catatan, 'gagal');
+                QI.toast('Kunci belum tersimpan — baca catatan di bawah', 'galat', 4000);
+                return;
+              }
+              $('#aiKunci', ctx.el).value = '';
+              if (r.catatan) { catatanAi(r.catatan, 'info'); QI.toast('Kunci tersimpan, tetapi belum bisa diuji penuh', '', 4000); }
+              else QI.toast('Kunci Gemini tersimpan dan berfungsi' + (r.model ? ' (model ' + r.model + ')' : ''), 'sukses');
+              return QI.T('ai.status', {}, { diam: true }).then(gambarAi);
+            }).catch(function (er) {
+              A.tombolMuat(b, false);
+              if (A.tandaiGalat(fAi, er)) return;
+              catatanAi({ judul: er.code === 'JARINGAN' ? 'Tidak dapat menghubungi server aplikasi' : 'Gagal menyimpan kunci', penyebab: er.message,
+                langkah: er.code === 'JARINGAN' ? ['Periksa koneksi internet, lalu klik "Simpan & uji kunci" lagi.', 'Bila tetap gagal, muat ulang halaman ini.'] : ['Coba lagi beberapa saat lagi.'], detail: er.code || '' }, 'gagal');
+            });
           };
           $('#aiHapus', ctx.el).onclick = function () {
             var b = this;
             QI.konfirmasi({ judul: 'Hapus kunci Gemini?', pesan: 'Pilihan salah otomatis akan diambil dari bank soal sampai kunci baru diisi.', ya: 'Hapus', bahaya: true }).then(function (ya) {
               if (!ya) return;
               A.tombolMuat(b, true);
-              QI.T('ai.simpan', { kunci_api: '__HAPUS__' }).then(function () { A.tombolMuat(b, false); QI.toast('Kunci dihapus', 'sukses'); gambarAi({ aktif: false }); }).catch(function (er) { A.tombolMuat(b, false); QI.toast(er.message, 'galat'); });
+              QI.T('ai.simpan', { kunci_api: '__HAPUS__' }).then(function () { A.tombolMuat(b, false); QI.toast('Kunci dihapus', 'sukses'); catatanAi(null); gambarAi({ aktif: false }); }).catch(function (er) { A.tombolMuat(b, false); QI.toast(er.message, 'galat'); });
             });
           };
         }

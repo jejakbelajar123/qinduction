@@ -3,7 +3,7 @@
 (function (w) {
   'use strict';
   var CFG = w.CONFIG || {};
-  var VERSI = '1.1.0';
+  var VERSI = '1.2.0';
 
   function debounce(fn, ms) { var t; return function () { var a = arguments, s = this; clearTimeout(t); t = setTimeout(function () { fn.apply(s, a); }, ms); }; }
   function jeda(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
@@ -52,6 +52,14 @@
       var self = this, ctrl = w.AbortController ? new AbortController() : null;
       var batas = setTimeout(function () { if (ctrl) ctrl.abort(); }, o.batasMs || 45000);
       var bolehUlang = BACA[req.action] || req.action === 'batch' || o.bolehUlang;
+      /* Aksi idempoten penting (mulai/kirim kuis) boleh diulang lebih banyak, dengan jeda acak (jitter)
+       * agar 200 peserta yang menekan tombol bersamaan tidak menyerbu server di detik yang sama. */
+      var maks = o.ulangMaks != null ? o.ulangMaks : 2;
+      var jedaUlang = function () {
+        var dasar = o.ulangMaks ? Math.min(8000, 900 * Math.pow(2, coba)) : 650 * (coba + 1);
+        if (o.saatUlang) try { o.saatUlang(coba + 1, maks); } catch (e) { }
+        return jeda(Math.round(dasar * (0.6 + Math.random() * 0.8)));
+      };
       return fetch(CFG.GAS_API_URL, {
         method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(req), redirect: 'follow', signal: ctrl ? ctrl.signal : undefined
@@ -59,11 +67,11 @@
         .then(function (t) { try { return JSON.parse(t); } catch (e) { throw new Error('Server membalas tidak valid. Periksa URL /exec dan akses "Siapa saja".'); } })
         .then(function (res) {
           self.putus = false;
-          if (!res.ok && res.error && res.error.code === 'SERVER_BUSY' && coba < 2) return jeda(700 * (coba + 1)).then(function () { return self._kirim(req, o, coba + 1); });
+          if (!res.ok && res.error && res.error.code === 'SERVER_BUSY' && coba < maks) return jedaUlang().then(function () { return self._kirim(req, o, coba + 1); });
           return res;
         }, function (err) {
           clearTimeout(batas);
-          if (bolehUlang && coba < 2) return jeda(600 * (coba + 1)).then(function () { return self._kirim(req, o, coba + 1); });
+          if (bolehUlang && coba < maks) return jedaUlang().then(function () { return self._kirim(req, o, coba + 1); });
           self.putus = true;
           throw new ApiError('JARINGAN', err && err.name === 'AbortError' ? 'Server tidak merespons. Periksa koneksi lalu coba lagi.' : (err && /Server membalas/.test(err.message) ? err.message : 'Tidak dapat terhubung ke server. Periksa koneksi internet.'));
         });

@@ -3,7 +3,7 @@
 (function (w) {
   'use strict';
   var QI = w.QI, esc = QI.esc, $ = QI.$, $$ = QI.$$, API = QI.API, Data = QI.Data;
-  QI.aksiBaca('auth.boot dash.data soal.list sesi.list hasil.list hasil.detail konfig.get admin.list log.list migrasi.pindai auth.akun ai.status soal.opsiAI');
+  QI.aksiBaca('auth.boot dash.data soal.list sesi.list hasil.list hasil.detail konfig.get admin.list log.list migrasi.pindai auth.akun ai.status soal.opsiAI kategori.list');
 
   /* ---------- Ikon (garis 24px) ---------- */
   var JALUR = {
