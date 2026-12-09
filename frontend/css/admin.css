@@ -200,3 +200,23 @@ table.tabel { width: 100%; border-collapse: collapse; font-size: 14px; }
 @media (max-width: 719px) { .sembunyi-hp { display: none; } }
 /* Kartu koreksi di detail hasil memakai gaya .bahas dari kuis.css */
 .lembar .bahas { margin-top: 4px; }
+
+/* Form soal v1.1: jawaban benar + pilihan salah otomatis + gambar */
+.opsi-tanda { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; align-items: center; }
+.opsi-tanda .tanda { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; border: 2px solid var(--garis); color: var(--teks-lemah); background: var(--latar); }
+.opsi-tanda.benar .tanda { background: var(--hijau); border-color: var(--hijau-tepi); color: #fff; }
+.opsi-tanda.salah .tanda { background: var(--merah-muda); border-color: var(--merah-tepi); color: var(--merah-teks); }
+.opsi-tanda.mengisi input { color: transparent; background: linear-gradient(90deg, var(--latar-3) 25%, var(--latar-2) 37%, var(--latar-3) 63%); background-size: 400% 100%; animation: kilau 1.3s ease infinite; }
+.kepala-salah { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.kepala-salah .label { margin: 0; }
+.isian .bantuan.ok { color: var(--hijau-teks); }
+.isian .bantuan.peringatan { color: #8a6100; }
+:root[data-tema="gelap"] .isian .bantuan.peringatan { color: #F5D277; }
+.kotak-unggah { width: 100%; display: grid; justify-items: center; gap: 4px; padding: 18px 14px; border: 2px dashed var(--garis-kuat); border-radius: var(--r); background: var(--latar-2); color: var(--teks-lemah); font: inherit; cursor: pointer; text-align: center; }
+.kotak-unggah b { color: var(--teks-kuat); font-size: 15px; }
+.kotak-unggah small { font-size: 12.5px; font-weight: 600; }
+.kotak-unggah:hover, .kotak-unggah:focus-visible { border-color: var(--biru); color: var(--biru-teks); }
+.pratinjau-gambar { position: relative; display: grid; gap: 8px; }
+.pratinjau-gambar img { display: block; width: 100%; max-height: 260px; object-fit: contain; border-radius: var(--r-s); border: 2px solid var(--garis); background: var(--latar-2); }
+.pratinjau-gambar.sibuk img { opacity: .55; }
+.pratinjau-gambar .lencana { position: absolute; top: 10px; left: 10px; background: var(--latar); color: var(--teks-kuat); font-size: 12.5px; font-weight: 800; padding: 4px 10px; border-radius: 99px; box-shadow: 0 1px 0 var(--garis); }

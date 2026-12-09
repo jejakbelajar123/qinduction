@@ -114,3 +114,9 @@ body.kuis { min-height: 100vh; min-height: 100dvh; background: var(--latar); }
 .kode-input { text-align: center; letter-spacing: .12em; font-size: 22px !important; }
 
 @media (min-width: 720px) { .layar { padding-top: 40px; } }
+
+/* Gambar soal (v1.1): ketuk untuk memperbesar */
+.gambar-soal { display: block; width: 100%; padding: 0; margin: 2px 0 4px; border: 2px solid var(--garis); border-radius: var(--r); background: var(--latar-2); overflow: hidden; cursor: zoom-in; }
+.gambar-soal img { display: block; width: 100%; max-height: min(38vh, 340px); object-fit: contain; background: var(--latar-2); }
+.gambar-bahas { display: block; max-width: 100%; max-height: 240px; object-fit: contain; border-radius: var(--r-s); border: 2px solid var(--garis); background: var(--latar-2); justify-self: start; }
+.gambar-besar { display: block; width: 100%; max-height: 72vh; object-fit: contain; border-radius: var(--r-s); background: var(--latar-2); }
