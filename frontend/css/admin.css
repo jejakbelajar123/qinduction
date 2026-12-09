@@ -242,3 +242,13 @@ table.tabel { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tambah-kat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
 .pilih-hapus { display: grid; gap: 8px; }
 .pilih-hapus label.opsi { display: flex; gap: 8px; align-items: flex-start; border: 1.5px solid var(--garis); border-radius: var(--r-s); padding: 10px 12px; cursor: pointer; }
+
+/* v1.5 — pilih & hapus hasil peserta, ubah data peserta */
+.kol-pilih { width: 44px; text-align: center; cursor: default; }
+.kol-pilih input { width: 20px; height: 20px; accent-color: var(--hijau, #58CC02); cursor: pointer; }
+.tabel tr.terpilih td { background: var(--hijau-muda, #D7FFB8); }
+.bilah-pilih { position: sticky; top: 8px; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 2px solid var(--garis); border-radius: 16px; background: var(--latar); box-shadow: 0 3px 0 var(--garis); }
+.bilah-pilih b { margin-right: auto; }
+.form-grid .dua { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 480px) { .form-grid .dua { grid-template-columns: minmax(0, 1fr); } }
+.kv dd .chip { white-space: normal; max-width: 100%; }
