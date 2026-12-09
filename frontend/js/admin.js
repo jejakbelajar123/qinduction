@@ -48,14 +48,14 @@
     simpanToken: function (t) { API.token = t; try { localStorage.setItem('qi_token', t); } catch (e) { } },
     terapkanBoot: function (b) {
       this.boot = b; this.uid = b.me.id; Data.uid = b.me.id;
-      try { localStorage.setItem('qi_uid', b.me.id); sessionStorage.setItem('boot_' + b.me.id, JSON.stringify(b)); } catch (e) { }
+      try { localStorage.setItem('qi_uid', b.me.id); localStorage.setItem('boot_' + b.me.id, JSON.stringify(b)); } catch (e) { }
     },
     bootTersimpan: function () {
-      try { var uid = localStorage.getItem('qi_uid'); if (!uid) return null; this.uid = uid; Data.uid = uid; return JSON.parse(sessionStorage.getItem('boot_' + uid) || 'null'); } catch (e) { return null; }
+      try { var uid = localStorage.getItem('qi_uid'); if (!uid) return null; this.uid = uid; Data.uid = uid; return JSON.parse(localStorage.getItem('boot_' + uid) || 'null'); } catch (e) { return null; }
     },
     hapus: function () {
       Data.hapusSemua(); HST = {}; Halaman._hst = HST;
-      try { localStorage.removeItem('qi_token'); localStorage.removeItem('qi_uid'); Object.keys(sessionStorage).forEach(function (k) { if (/^(boot_|swr_)/.test(k)) sessionStorage.removeItem(k); }); } catch (e) { }
+      try { localStorage.removeItem('qi_token'); localStorage.removeItem('qi_uid'); Object.keys(localStorage).forEach(function (k) { if (/^(boot_|swr_)/.test(k)) localStorage.removeItem(k); }); Object.keys(sessionStorage).forEach(function (k) { if (/^(boot_|swr_)/.test(k)) sessionStorage.removeItem(k); }); } catch (e) { }
       API.token = ''; this.boot = null; this.uid = '';
     },
     berakhir: function (pesan) {
@@ -141,6 +141,19 @@
       return res.data;
     });
   }
+  /* Simpan di latar: lembar langsung tertutup (terasa instan), permintaan berjalan di belakang.
+   * Bila server menolak (mis. galat validasi), lembar muncul lagi dengan isian utuh dan pesan galatnya. */
+  function simpanLatar(l, kerja, teks) {
+    var lapis = l.el.parentNode, info = QI.toast(teks || 'Menyimpan…', '', 30000);
+    lapis.style.display = 'none';
+    if (!document.querySelector('.lapis:not([style*="none"])')) document.body.style.overflow = '';
+    return kerja().then(function (r) { info.hapus(); l.tutup(); return r; }, function (er) {
+      info.hapus();
+      lapis.style.display = '';
+      document.body.style.overflow = 'hidden';
+      throw er;
+    });
+  }
   /* Galat validasi → tandai isian di dalam form */
   function tandaiGalat(form, er) {
     $$('.isian', form).forEach(function (g) { g.classList.remove('salah'); var ge = $('.galat', g); if (ge) ge.textContent = ''; });
@@ -176,7 +189,7 @@
       '<div class="isian"><label for="sandi">Sandi</label><div style="position:relative"><input id="sandi" type="password" autocomplete="current-password" style="padding-right:52px">' +
       '<button type="button" class="tmb" id="lihatSandi" aria-label="Tampilkan sandi" style="position:absolute;right:6px;top:8px">' + ikon('mata') + '</button></div></div>' +
       '<button class="tombol penuh" type="submit" id="tombolMasuk">Masuk</button>' +
-      '<p class="sub" style="text-align:center;font-size:13px;color:var(--teks-lemah)">Lupa sandi? Minta superadmin mereset, atau jalankan <code>resetSandiSuperadmin</code> di Apps Script.</p></form></main>';
+      '<p class="sub" style="text-align:center;font-size:13px;color:var(--teks-lemah)">Lupa sandi? Hubungi superadmin untuk mereset sandi Anda.</p></form></main>';
     Maskot.gerak($('.maskot', root), 'dadah');
     API.hangatkan('admin');
     $('#lihatSandi').onclick = function () { var s = $('#sandi'); s.type = s.type === 'password' ? 'text' : 'password'; };
@@ -185,10 +198,12 @@
       var username = $('#username').value.trim().toLowerCase(), sandi = $('#sandi').value, g = $('#galatMasuk'), b = $('#tombolMasuk');
       if (!username || !sandi) { g.hidden = false; g.textContent = 'Isi username dan sandi.'; return; }
       g.hidden = true; tombolMuat(b, true);
+      var lambat = setTimeout(function () { g.hidden = false; g.className = 'kotak-pesan info'; g.textContent = 'Sedang menghubungkan ke server… biasanya hanya beberapa detik.'; }, 3000);
       Data.hapusSemua();
       var tujuan = Router.parse().id, def = Halaman[tujuan] || Halaman.dashboard;
       var muat = def && def.muat ? def.muat({}, {}) : [];
       QI.T('auth.login', { username: username, sandi: sandi }, { lengkap: true, sesudah: [['auth.boot', {}]].concat(muat) }).then(function (res) {
+        clearTimeout(lambat);
         Sesi.simpanToken(res.data.token);
         var boot = res.sesudah && res.sesudah[0];
         if (!boot || !boot.ok) return QI.T('auth.boot', {}).then(function (b) { Sesi.terapkanBoot(b); pasangShell(); });
@@ -196,8 +211,9 @@
         (res.sesudah || []).slice(1).forEach(function (r, i) { if (r && r.ok) Data.pasang(muat[i][0], muat[i][1], r.data); });
         pasangShell();
       }).catch(function (er) {
+        clearTimeout(lambat);
         tombolMuat(b, false);
-        g.hidden = false; g.textContent = er.message;
+        g.hidden = false; g.className = 'kotak-pesan galat'; g.textContent = er.message;
         $('#sandi').select();
       });
     };
@@ -407,7 +423,7 @@
     QI.Q('auth.boot', {}).then(function (b) { Sesi.terapkanBoot(b); pasangShell(); }).catch(function (er) { if (er.code !== 'AUTH_REQUIRED') layarMasuk(er.message); });
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { });
-  w.Admin = { Router: Router, Halaman: Halaman, Sesi: Sesi, HST: function () { return HST; }, ikon: ikon, tulis: tulis, tandaiGalat: tandaiGalat, tombolMuat: tombolMuat, salinTeks: salinTeks, Tema: Tema, pasangGantiEmail: pasangGantiEmail, pasangGantiUsername: pasangGantiUsername, formUsernameHtml: formUsernameHtml };
+  w.Admin = { Router: Router, Halaman: Halaman, Sesi: Sesi, HST: function () { return HST; }, ikon: ikon, tulis: tulis, simpanLatar: simpanLatar, tandaiGalat: tandaiGalat, tombolMuat: tombolMuat, salinTeks: salinTeks, Tema: Tema, pasangGantiEmail: pasangGantiEmail, pasangGantiUsername: pasangGantiUsername, formUsernameHtml: formUsernameHtml };
   /* admin-halaman.js mendaftarkan halaman lalu memanggil Admin.mulai() */
   w.Admin.mulai = mulai;
 })(window);

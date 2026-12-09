@@ -3,7 +3,7 @@
 (function (w) {
   'use strict';
   var CFG = w.CONFIG || {};
-  var VERSI = '1.4.0';
+  var VERSI = '1.4.1';
 
   function debounce(fn, ms) { var t; return function () { var a = arguments, s = this; clearTimeout(t); t = setTimeout(function () { fn.apply(s, a); }, ms); }; }
   function jeda(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
@@ -160,7 +160,7 @@
       });
       this.simpanSesi();
     },
-    hapusSemua: function () { this.c = {}; this.inflight = {}; this.epoch++; try { sessionStorage.removeItem('swr_' + this.uid); } catch (e) { } },
+    hapusSemua: function () { this.c = {}; this.inflight = {}; this.epoch++; try { localStorage.removeItem('swr_' + this.uid); } catch (e) { } },
     prefetch: function (daftar, segera) {
       var self = this, f = function () {
         daftar.forEach(function (x) { var k = self.kunci(x[0], x[1]); if ((!self.c[k] || self.c[k].tulis) && !self.inflight[k]) self._jaringan(x[0], x[1] || {}, k, true); });
@@ -171,11 +171,11 @@
       try {
         var o = {}, c = Data.c;
         Object.keys(c).filter(function (k) { return !c[k].tulis; }).sort(function (a, b) { return c[b].t - c[a].t; }).slice(0, 30).forEach(function (k) { o[k] = c[k]; });
-        sessionStorage.setItem('swr_' + Data.uid, JSON.stringify(o));
+        localStorage.setItem('swr_' + Data.uid, JSON.stringify(o));
       } catch (e) { }
     }, 1200),
     pulihkanSesi: function () {
-      try { var o = JSON.parse(sessionStorage.getItem('swr_' + this.uid) || '{}'), self = this; Object.keys(o).forEach(function (k) { o[k].basi = true; self.c[k] = o[k]; }); } catch (e) { }
+      try { var o = JSON.parse(localStorage.getItem('swr_' + this.uid) || '{}'), self = this; Object.keys(o).forEach(function (k) { o[k].basi = true; self.c[k] = o[k]; }); } catch (e) { }
     }
   };
   function Q(a, p, o) { return Data.ambil(a, p, o); }
@@ -196,20 +196,36 @@
     t.setAttribute('role', jenis === 'galat' ? 'alert' : 'status');
     t.textContent = pesan;
     wadah.appendChild(t);
-    setTimeout(function () { t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 300); }, ms || 2600);
+    var hapus = function () { if (!t.parentNode) return; t.style.transition = 'opacity .3s'; t.style.opacity = '0'; setTimeout(function () { t.remove(); }, 300); };
+    setTimeout(hapus, ms || 2600);
+    return { hapus: hapus };
   }
 
   /* Lembar: bukaLembar(htmlIsi, {tutupLuar}) → { el, tutup }. Fokus dikunci di dalam, Esc menutup. */
+  var TUMPUKAN = [], ABAIKAN_POP = 0;
+  w.addEventListener('popstate', function () {
+    if (ABAIKAN_POP > 0) { ABAIKAN_POP--; return; }
+    var atas = TUMPUKAN[TUMPUKAN.length - 1];
+    if (atas && !(history.state && history.state.lembar === atas.id)) atas.tutup();
+  });
   function bukaLembar(html, opsi) {
     opsi = opsi || {};
     var asal = document.activeElement, lapis = document.createElement('div');
     lapis.className = 'lapis';
-    lapis.innerHTML = '<div class="lembar" role="dialog" aria-modal="true"' + (opsi.label ? ' aria-label="' + esc(opsi.label) + '"' : '') + '><div class="pegangan"></div>' + html + '</div>';
+    lapis.innerHTML = '<div class="lembar" role="dialog" aria-modal="true"' + (opsi.label ? ' aria-label="' + esc(opsi.label) + '"' : '') + '>' +
+      (opsi.tanpaX ? '' : '<button class="lembar-x" type="button" data-tutup aria-label="Tutup" title="Tutup"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg></button>') +
+      '<div class="pegangan"></div>' + html + '</div>';
     document.body.appendChild(lapis);
     document.body.style.overflow = 'hidden';
     var lembar = lapis.firstChild, tertutup = false;
-    function tutup(nilai) {
+    /* Tombol "kembali" di HP/browser menutup lembar paling atas, bukan meninggalkan halaman */
+    var idRiwayat = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), adaRiwayat = false;
+    try { history.pushState({ lembar: idRiwayat }, ''); adaRiwayat = true; } catch (e) { }
+    TUMPUKAN.push({ id: idRiwayat, tutup: function () { tutup(undefined, true); } });
+    function tutup(nilai, dariRiwayat) {
       if (tertutup) return; tertutup = true;
+      for (var i = TUMPUKAN.length - 1; i >= 0; i--) if (TUMPUKAN[i].id === idRiwayat) TUMPUKAN.splice(i, 1);
+      if (adaRiwayat && !dariRiwayat && history.state && history.state.lembar === idRiwayat) { ABAIKAN_POP++; try { history.back(); } catch (e) { ABAIKAN_POP--; } }
       document.removeEventListener('keydown', kunciTombol, true);
       lapis.remove();
       if (!document.querySelector('.lapis')) document.body.style.overflow = '';
@@ -228,7 +244,7 @@
     document.addEventListener('keydown', kunciTombol, true);
     lapis.addEventListener('click', function (e) { if (e.target === lapis && opsi.tutupLuar !== false) tutup(); });
     $$('[data-tutup]', lembar).forEach(function (b) { b.addEventListener('click', function () { tutup(); }); });
-    setTimeout(function () { var f = $('[autofocus]', lembar) || $('.lembar button, .lembar input', lapis); if (f) f.focus(); }, 30);
+    setTimeout(function () { var f = $('[autofocus]', lembar) || $('input:not([type=hidden]), select, textarea', lembar) || $('button:not(.lembar-x)', lembar) || $('.lembar-x', lembar); if (f) try { f.focus({ preventScroll: true }); } catch (e) { f.focus(); } }, 30);
     return { el: lembar, tutup: tutup };
   }
   /* konfirmasi({judul, pesan, ya, tidak, bahaya}) → Promise<boolean> */

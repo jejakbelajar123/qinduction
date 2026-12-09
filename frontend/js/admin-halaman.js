@@ -243,8 +243,7 @@
       var data = { nama_sesi: $('#sNama', l.el).value.trim(), kategori_soal: d.kategori_soal, jumlah_soal: +$('#sJumlah', l.el).value, mode_soal: d.mode_soal, batas_waktu_menit: +$('#sBatas', l.el).value || 0, catatan: $('#sCatatan', l.el).value.trim() };
       if (s) data.id = s.id;
       A.tombolMuat(tb, true);
-      tulis('sesi.simpan', { sesi: data, publikasikan: pub }).then(function (x) {
-        l.tutup();
+      A.simpanLatar(l, function () { return tulis('sesi.simpan', { sesi: data, publikasikan: pub }); }, pub ? 'Mempublikasikan sesi…' : 'Menyimpan sesi…').then(function (x) {
         if (pub && x.token_url) { QI.toast('Sesi dipublikasikan', 'sukses'); bukaQr({ nama_sesi: data.nama_sesi, token_url: x.token_url }); }
         else QI.toast(baru ? 'Sesi disimpan sebagai draft' : 'Perubahan disimpan', 'sukses');
       }).catch(function (er) { A.tombolMuat(tb, false); if (!A.tandaiGalat(form, er)) QI.toast(er.message, 'galat', 4000); });
@@ -585,7 +584,8 @@
           opsi_salah: inSalah.map(function (x) { return x.value.trim(); }), penjelasan: nilai('#qJelas'), aktif: $('#qAktif', l.el).checked, gambar: gbr.id
         };
         if (s) data.id = s.id;
-        return tulis('soal.simpan', { soal: data }).then(function (r) { l.tutup(); QI.toast(s ? 'Soal ' + r.id + ' diperbarui' : 'Soal ' + r.id + ' ditambahkan', 'sukses'); });
+        return A.simpanLatar(l, function () { return tulis('soal.simpan', { soal: data }); }, s ? 'Menyimpan perubahan soal…' : 'Menambahkan soal…')
+          .then(function (r) { QI.toast(s ? 'Soal ' + r.id + ' diperbarui' : 'Soal ' + r.id + ' ditambahkan', 'sukses'); });
       }).catch(function (er) {
         A.tombolMuat(tb, false);
         if (er.message === 'lengkapi') return;
