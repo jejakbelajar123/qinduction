@@ -85,6 +85,7 @@ function susunEmail_(idHasil) {
       var jw = x.jawab ? x.jawab + '. ' + x.opsi['ABCD'.indexOf(x.jawab)] : 'Tidak dijawab';
       html.push('<div style="border:2px solid #E5E5E5;border-radius:12px;padding:12px 14px;margin:8px 0">');
       html.push('<div style="font-size:12px;color:#777">Soal ' + x.no + ' · ' + e(x.kategori) + '</div><div style="font-weight:bold;margin:4px 0 8px">' + e(x.pertanyaan) + '</div>');
+      if (x.gambar) html.push('<img src="' + e(x.gambar) + '" alt="Gambar soal ' + x.no + '" style="display:block;max-width:100%;max-height:260px;border-radius:10px;margin:0 0 8px">');
       html.push('<div style="background:#FFDFE0;color:#C0282E;border-radius:8px;padding:6px 10px;margin:4px 0">✗ Jawaban Anda: ' + e(jw) + '</div>');
       html.push('<div style="background:#D7FFB8;color:#3A7D00;border-radius:8px;padding:6px 10px;margin:4px 0">✓ Jawaban benar: ' + e(x.kunci + '. ' + x.opsi['ABCD'.indexOf(x.kunci)]) + '</div>');
       if (x.penjelasan) html.push('<div style="font-size:13px;color:#555;margin-top:6px">' + e(x.penjelasan) + '</div>');

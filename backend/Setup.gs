@@ -25,6 +25,8 @@ function setupAppEnvironment() {
     var awal = ss.getSheetByName('Sheet1') || ss.getSheetByName('Lembar1');
     if (awal && ss.getSheets().length > 1 && awal.getLastRow() === 0) ss.deleteSheet(awal);
     Logger.log('🗂️ Tab: ' + lap.join(' · '));
+    var rapi = rapikanDataV11_();
+    if (rapi) Logger.log('🧹 Data lama disesuaikan v1.1: ' + rapi);
 
     /* 3. Secret sesi (tidak ditimpa bila sudah ada) */
     secret_();
@@ -102,7 +104,43 @@ function hangatkan_(lingkup) {
   if (c.get(flag)) return 'lewati';
   c.put(flag, '1', lingkup === 'tick' ? 240 : 60);
   var tab = ['Konfigurasi', 'SesiKuis', 'Soal'];
-  if (lingkup !== 'kuis') tab = tab.concat(['Admin', 'Jatah', 'StatSoal', 'Peserta', 'Hasil']);
+  if (lingkup !== 'kuis') tab = tab.concat(['Admin', 'Jatah', 'Peserta', 'Hasil']);
+  else tab = tab.concat(['Jatah', 'Peserta']);
   tab.forEach(function (t) { try { muatTabel_(t); } catch (e) { } });
   return 'ok';
+}
+
+/* v1.1: isi soal_ids/salah_ids hasil lama (untuk statistik soal) dan tandai kunci lulus pada Jatah.
+ * Aman diulang: hanya mengisi yang masih kosong. Dipanggil dari setupAppEnvironment (sudah di dalam lock). */
+function rapikanDataV11_() {
+  bersihkanCache(); // header tab baru (hasil migrasi) harus terbaca, bukan header lama dari cache
+  _DB = {}; _PEND = {};
+  var nHasil = 0, nJatah = 0, perluDetail = DB.all('Hasil').filter(function (h) { return h.status === 'Selesai' && !h.soal_ids; });
+  if (perluDetail.length) {
+    var det = {};
+    DB.all('HasilDetail').forEach(function (d) { det[d.id] = d; });
+    perluDetail.forEach(function (h) {
+      var d = det[h.id];
+      if (!d) return;
+      try {
+        var snap = JSON.parse(d.soal_json || '[]'), jawab = JSON.parse(d.jawaban_json || '{}');
+        DB.update('Hasil', h.id, {
+          soal_ids: snap.map(function (s) { return s.id; }).join(','),
+          salah_ids: snap.filter(function (s) { return String(jawab[s.id] || '').toUpperCase() !== s.k; }).map(function (s) { return s.id; }).join(',')
+        });
+        nHasil++;
+      } catch (e) { }
+    });
+  }
+  DB.all('Hasil').filter(function (h) { return h.status === 'Selesai' && bool_(h.lulus); }).forEach(function (h) {
+    var jid = h.id_peserta + '_' + h.id_sesi, jt = DB.get('Jatah', jid);
+    if (!jt || jt.lulus_pada) return;
+    var waktu = String(h.tanggal_mengerjakan) + 'T' + String(h.jam_selesai || h.jam_mulai || '00:00:00');
+    if (jt.direset_pada && String(jt.direset_pada) > waktu) return; // direset admin setelah lulus = kunci dibuka
+    DB.update('Jatah', jid, { lulus_pada: waktu, id_hasil_lulus: h.id });
+    nJatah++;
+  });
+  if (nHasil || nJatah) flush_();
+  _DB = {};
+  return nHasil || nJatah ? nHasil + ' hasil, ' + nJatah + ' kunci lulus' : '';
 }

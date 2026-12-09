@@ -1,5 +1,5 @@
-/* Laporan.gs — Data dashboard: KPI, tren harian, distribusi skor, kelulusan per posisi,
- * soal paling sering salah, dan persentase benar per kategori. */
+/* Laporan.gs — Data dashboard dari HASIL AKHIR (percobaan terakhir tiap peserta per sesi):
+ * KPI, tren harian, distribusi skor, kelulusan per posisi, soal paling sering salah, penguasaan per kategori. */
 
 function aksiLaporan_() {
   return { 'dash.data': { peran: SEMUA_ADMIN, fn: dashData_ } };
@@ -7,8 +7,9 @@ function aksiLaporan_() {
 
 function dashData_(ctx, p) {
   var r = rentang_(p), idSesi = teks_(p.id_sesi, 20), hariIni = fmt_(new Date(), 'yyyy-MM-dd');
-  var semua = DB.all('Hasil').filter(function (h) { return !idSesi || h.id_sesi === idSesi; });
-  var dalam = semua.filter(function (h) { var t = String(h.tanggal_mengerjakan); return t >= r.dari && t <= r.sampai; });
+  var semuaPercobaan = DB.all('Hasil').filter(function (h) { return !idSesi || h.id_sesi === idSesi; });
+  var akhir = hasilTerakhir_(semuaPercobaan).map(function (x) { return x.h; });
+  var dalam = akhir.filter(function (h) { var t = String(h.tanggal_mengerjakan); return t >= r.dari && t <= r.sampai; });
   var selesai = dalam.filter(function (h) { return h.status === 'Selesai'; });
   var lulus = selesai.filter(function (h) { return bool_(h.lulus); });
   var unik = {}, unikLulus = {};
@@ -40,14 +41,17 @@ function dashData_(ctx, p) {
   var perPosisi = Object.keys(pos).map(function (k) { var x = pos[k]; x.rata_skor = Math.round(x.skor / x.percobaan); delete x.skor; return x; })
     .sort(function (a, b) { return b.percobaan - a.percobaan; }).slice(0, 8);
 
-  /* Statistik soal (sepanjang waktu, per sesi bila dipilih) */
+  /* Statistik soal dari hasil akhir (kolom soal_ids & salah_ids di tab Hasil) */
   var soalMap = {};
   DB.all('Soal').forEach(function (s) { soalMap[s.id] = s; });
   var agg = {};
-  DB.all('StatSoal').forEach(function (st) {
-    if (idSesi && st.id_sesi !== idSesi) return;
-    var x = agg[st.id_soal] = agg[st.id_soal] || { id: st.id_soal, dijawab: 0, salah: 0 };
-    x.dijawab += angka_(st.dijawab, 0); x.salah += angka_(st.salah, 0);
+  selesai.forEach(function (h) {
+    var ids = String(h.soal_ids || '').split(',').filter(String), salah = {};
+    String(h.salah_ids || '').split(',').forEach(function (id) { if (id) salah[id] = 1; });
+    ids.forEach(function (id) {
+      var x = agg[id] = agg[id] || { id: id, dijawab: 0, salah: 0 };
+      x.dijawab++; if (salah[id]) x.salah++;
+    });
   });
   var statSoal = Object.keys(agg).map(function (k) {
     var x = agg[k], s = soalMap[k] || {};
@@ -66,13 +70,13 @@ function dashData_(ctx, p) {
     .sort(function (a, b) { return a.persen_benar - b.persen_benar; });
 
   return {
-    dari: r.dari, sampai: r.sampai, id_sesi: idSesi, nilai_lulus: angka_(konfig_().nilai_lulus, 80),
+    dari: r.dari, sampai: r.sampai, id_sesi: idSesi, nilai_lulus: angka_(konfig_().nilai_lulus, 80), dasar: 'percobaan_terakhir',
     kpi: {
       peserta: Object.keys(unik).length,
       peserta_lulus: Object.keys(unikLulus).length,
       percobaan: selesai.length,
-      percobaan_hari_ini: semua.filter(function (h) { return h.tanggal_mengerjakan === hariIni && h.status === 'Selesai'; }).length,
-      berlangsung: dalam.filter(function (h) { return h.status === 'Berlangsung'; }).length,
+      percobaan_hari_ini: selesai.filter(function (h) { return h.tanggal_mengerjakan === hariIni; }).length,
+      berlangsung: semuaPercobaan.filter(function (h) { var t = String(h.tanggal_mengerjakan); return t >= r.dari && t <= r.sampai && statusEfektif_(h) === 'Berlangsung'; }).length,
       rata_skor: selesai.length ? Math.round(jumlahSkor / selesai.length) : 0,
       tingkat_lulus: selesai.length ? Math.round(lulus.length / selesai.length * 100) : 0,
       rata_durasi_detik: selesai.length ? Math.round(jumlahDurasi / selesai.length) : 0

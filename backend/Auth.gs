@@ -4,7 +4,8 @@ function aksiAuth_() {
   return {
     'auth.login': { publik: true, tulis: true, fn: authLogin_ },
     'auth.boot': { peran: SEMUA_ADMIN, fn: authBoot_ },
-    'auth.gantiSandi': { peran: SEMUA_ADMIN, tulis: true, fn: authGantiSandi_ }
+    'auth.gantiSandi': { peran: SEMUA_ADMIN, tulis: true, fn: authGantiSandi_ },
+    'auth.akun': { peran: SEMUA_ADMIN, fn: authAkun_ }
   };
 }
 
@@ -64,6 +65,12 @@ function authBoot_(ctx) {
     },
     kategori: kategoriSoal_()
   };
+}
+
+/* Data akun sendiri (tanpa cache server): email aktif + permintaan ganti email yang menunggu verifikasi */
+function authAkun_(ctx) {
+  var adm = DB.get('Admin', ctx.user.id) || {}, t = emailTertunda_(ctx.user.id);
+  return { email: adm.email || ctx.user.e, nama: adm.nama || ctx.user.n, email_tertunda: t ? { email: t.e, sampai: t.x } : null };
 }
 
 function authGantiSandi_(ctx, p) {

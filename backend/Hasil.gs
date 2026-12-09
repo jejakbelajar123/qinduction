@@ -1,4 +1,5 @@
-/* Hasil.gs — Hasil peserta untuk admin: daftar ber-filter, detail + pembahasan, reset jatah, kirim ulang email. */
+/* Hasil.gs — Hasil peserta untuk admin: daftar ber-filter (hanya percobaan terakhir tiap peserta per sesi),
+ * detail + pembahasan + riwayat percobaan, reset jatah (membuka kunci lulus), kirim ulang email. */
 
 function aksiHasil_() {
   return {
@@ -16,25 +17,59 @@ function rentang_(p) {
   return { dari: dari, sampai: sampai };
 }
 
+/* Waktu mulai percobaan (ms) untuk menentukan percobaan terakhir */
+function waktuHasil_(h) {
+  var m = angka_(h.mulai_ms, 0);
+  if (m) return m;
+  var t = Date.parse(String(h.tanggal_mengerjakan) + 'T' + (String(h.jam_mulai || '') || '00:00:00'));
+  return isFinite(t) ? t : 0;
+}
+/* Percobaan 'Berlangsung' yang batas waktunya sudah lewat dianggap kedaluwarsa untuk laporan */
+function statusEfektif_(h) {
+  if (h.status !== 'Berlangsung') return h.status;
+  var b = angka_(h.batas_ms, 0);
+  return b && Date.now() > b + BATAS.toleransiKirimMs ? 'Kedaluwarsa' : 'Berlangsung';
+}
+/* Satu baris per peserta per sesi: percobaan Selesai terakhir; bila belum pernah selesai, percobaan terakhir apa pun.
+ * Kembalikan [{ h, total, mengulang }] — mengulang = ada percobaan baru yang sedang berlangsung. */
+function hasilTerakhir_(rows) {
+  var peta = {}, urut = [];
+  rows.forEach(function (h) {
+    var k = h.id_peserta + '_' + h.id_sesi, x = peta[k];
+    if (!x) { x = peta[k] = { akhir: null, lain: null, total: 0, berlangsung: false }; urut.push(k); }
+    x.total++;
+    var st = statusEfektif_(h), w = waktuHasil_(h);
+    if (st === 'Berlangsung') x.berlangsung = true;
+    if (st === 'Selesai') { if (!x.akhir || w > waktuHasil_(x.akhir)) x.akhir = h; }
+    else if (!x.lain || w > waktuHasil_(x.lain)) x.lain = h;
+  });
+  return urut.map(function (k) {
+    var x = peta[k], h = x.akhir || x.lain;
+    return { h: h, total: x.total, mengulang: x.berlangsung && statusEfektif_(h) !== 'Berlangsung' };
+  });
+}
+
 function hasilList_(ctx, p) {
   var r = rentang_(p), idSesi = teks_(p.id_sesi, 20);
   var sesiNama = {}, jatah = {};
   DB.all('SesiKuis').forEach(function (s) { sesiNama[s.id] = s.nama_sesi; });
   DB.all('Jatah').forEach(function (j) { jatah[j.id] = j; });
-  var rows = DB.all('Hasil').filter(function (h) {
-    var t = String(h.tanggal_mengerjakan);
-    return t >= r.dari && t <= r.sampai && (!idSesi || h.id_sesi === idSesi);
-  }).map(function (h) {
-    var ps = DB.get('Peserta', h.id_peserta) || {}, jt = jatah[h.id_peserta + '_' + h.id_sesi];
+  var semua = DB.all('Hasil').filter(function (h) { return !idSesi || h.id_sesi === idSesi; });
+  var rows = hasilTerakhir_(semua).filter(function (x) {
+    var t = String(x.h.tanggal_mengerjakan);
+    return t >= r.dari && t <= r.sampai;
+  }).map(function (x) {
+    var h = x.h, ps = DB.get('Peserta', h.id_peserta) || {}, jt = jatah[h.id_peserta + '_' + h.id_sesi];
     return {
       id: h.id, id_peserta: h.id_peserta, id_sesi: h.id_sesi, nama_sesi: sesiNama[h.id_sesi] || '(sesi dihapus)',
       nama: ps.nama || h.nama, email: ps.email || '', posisi: ps.posisi || h.posisi, nik: nikUntuk_(ctx, ps.nik),
       tempat_lahir: ps.tempat_lahir || '', tanggal_lahir: ps.tanggal_lahir || '',
       tanggal: h.tanggal_mengerjakan, jam_mulai: h.jam_mulai, jam_selesai: h.jam_selesai,
-      durasi_detik: angka_(h.durasi_detik, 0), percobaan_ke: angka_(h.percobaan_ke, 1), status: h.status,
+      durasi_detik: angka_(h.durasi_detik, 0), percobaan_ke: angka_(h.percobaan_ke, 1), status: statusEfektif_(h),
       jumlah_soal: angka_(h.jumlah_soal, 0), benar: h.benar === '' ? null : angka_(h.benar, 0),
       skor: h.skor === '' ? null : angka_(h.skor, 0), lulus: bool_(h.lulus), status_email: h.status_email,
-      terpakai: jt ? angka_(jt.terpakai, 0) : 0
+      terpakai: jt ? angka_(jt.terpakai, 0) : 0, total_percobaan: x.total, mengulang: x.mengulang,
+      terkunci_lulus: !!(jt && jt.lulus_pada)
     };
   }).sort(function (a, b) { return (b.tanggal + b.jam_mulai).localeCompare(a.tanggal + a.jam_mulai); });
   return { dari: r.dari, sampai: r.sampai, baris: rows, maks_percobaan: angka_(konfig_().maks_percobaan, 3) };
@@ -46,9 +81,14 @@ function hasilDetail_(ctx, p) {
   var ps = DB.get('Peserta', h.id_peserta) || {}, sesi = DB.get('SesiKuis', h.id_sesi) || {};
   var det = LT.ambil('HasilDetail', h.id) || {}, snap = JSON.parse(det.soal_json || '[]'), jawab = JSON.parse(det.jawaban_json || '{}');
   var jt = DB.get('Jatah', h.id_peserta + '_' + h.id_sesi);
+  var riwayat = DB.all('Hasil').filter(function (x) { return x.id_peserta === h.id_peserta && x.id_sesi === h.id_sesi; })
+    .sort(function (a, b) { return waktuHasil_(b) - waktuHasil_(a); })
+    .map(function (x) {
+      return { id: x.id, tanggal: x.tanggal_mengerjakan, jam_mulai: x.jam_mulai, percobaan_ke: angka_(x.percobaan_ke, 1), status: statusEfektif_(x), skor: x.skor === '' ? null : angka_(x.skor, 0), lulus: bool_(x.lulus) };
+    });
   return {
     hasil: {
-      id: h.id, status: h.status, tanggal: h.tanggal_mengerjakan, jam_mulai: h.jam_mulai, jam_selesai: h.jam_selesai,
+      id: h.id, status: statusEfektif_(h), tanggal: h.tanggal_mengerjakan, jam_mulai: h.jam_mulai, jam_selesai: h.jam_selesai,
       durasi_detik: angka_(h.durasi_detik, 0), percobaan_ke: angka_(h.percobaan_ke, 1), jumlah_soal: angka_(h.jumlah_soal, 0),
       benar: angka_(h.benar, 0), skor: angka_(h.skor, 0), nilai_lulus: angka_(h.nilai_lulus, 80), lulus: bool_(h.lulus),
       status_email: h.status_email, nama_sesi: sesi.nama_sesi || '', id_sesi: h.id_sesi
@@ -56,18 +96,21 @@ function hasilDetail_(ctx, p) {
     peserta: {
       id: ps.id, nama: ps.nama, email: ps.email, posisi: ps.posisi, nik: nikUntuk_(ctx, ps.nik),
       tempat_lahir: ps.tempat_lahir, tanggal_lahir: ps.tanggal_lahir, skor_terbaik: ps.skor_terbaik,
-      terpakai: jt ? angka_(jt.terpakai, 0) : 0
+      terpakai: jt ? angka_(jt.terpakai, 0) : 0, terkunci_lulus: !!(jt && jt.lulus_pada), lulus_pada: jt ? jt.lulus_pada || '' : ''
     },
+    riwayat: riwayat,
     pembahasan: h.status === 'Selesai' ? pembahasan_(snap, jawab) : []
   };
 }
 
+/* Reset jatah: percobaan terpakai kembali 0 dan kunci "sudah lulus" dibuka (keputusan admin untuk kasus khusus) */
 function pesertaResetJatah_(ctx, p) {
   var jid = teks_(p.id_peserta, 30) + '_' + teks_(p.id_sesi, 20), jt = DB.get('Jatah', jid);
   if (!jt) throw galat_('NOT_FOUND', 'Peserta belum pernah mengerjakan sesi ini.');
-  DB.update('Jatah', jid, { terpakai: 0, hasil_aktif: '', direset_pada: sekarangIso_(), direset_oleh: ctx.user.e });
-  catatLog_(ctx, 'reset_jatah', jid, '');
-  return { id: jid };
+  var bukaKunci = !!jt.lulus_pada;
+  DB.update('Jatah', jid, { terpakai: 0, hasil_aktif: '', direset_pada: sekarangIso_(), direset_oleh: ctx.user.e, lulus_pada: '', id_hasil_lulus: '' });
+  catatLog_(ctx, 'reset_jatah', jid, bukaKunci ? 'kunci lulus dibuka' : '');
+  return { id: jid, buka_kunci: bukaKunci };
 }
 
 function hasilKirimUlang_(ctx, p) {

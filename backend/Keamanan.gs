@@ -94,11 +94,29 @@ function rotasiSecretSesi() {
   Logger.log('✅ SESSION_SECRET dirotasi. Semua sesi admin aktif berakhir.');
 }
 
+/* Token sekali pakai untuk keperluan khusus (mis. verifikasi email). Tanda tangan diberi awalan jenis
+ * sehingga tidak pernah tertukar dengan token sesi admin. */
+function tokenKhusus_(jenis, p) {
+  var body = Utilities.base64EncodeWebSafe(JSON.stringify(p)).replace(/=+$/, '');
+  return body + '.' + hmac_(jenis + '|' + body);
+}
+function bacaTokenKhusus_(jenis, t) {
+  try {
+    var parts = String(t || '').split('.');
+    if (parts.length !== 2 || !samaAman_(hmac_(jenis + '|' + parts[0]), parts[1])) return null;
+    var b = parts[0];
+    while (b.length % 4) b += '=';
+    var p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(b)).getDataAsString());
+    return p && p.x && p.x > Date.now() ? p : null;
+  } catch (e) { return null; }
+}
+function samarkan_(v) { v = String(v || ''); return !v ? '' : v.length <= 8 ? '••••••' : v.slice(0, 4) + '••••••' + v.slice(-3); }
+
 /* Kunci percobaan kuis: mencegah orang lain mengirim jawaban untuk percobaan milik peserta lain */
 function kunciPercobaan_(idHasil) { return hmac_('kuis|' + idHasil).slice(0, 24); }
 
 /* ---------- Redaksi & penyamaran ---------- */
-var POLA_RAHASIA = /(token|password|passwd|sandi|secret|rahasia|credential|kredensial|api[_-]?key|apikey|hash|salt|authorization|otp|pin|kunci_percobaan)/i;
+var POLA_RAHASIA = /(token|password|passwd|sandi|secret|rahasia|credential|kredensial|api[_-]?key|apikey|hash|salt|authorization|otp|pin|kunci_percobaan|kunci_api)/i;
 function redaksi_(o, depth) {
   depth = depth || 0;
   if (o === null || typeof o !== 'object' || depth > 4) return o;

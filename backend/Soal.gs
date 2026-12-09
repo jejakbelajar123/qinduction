@@ -1,4 +1,5 @@
-/* Soal.gs — Bank soal: daftar, tambah/ubah, hapus, centang aktif massal, urutan, impor CSV (dry-run + upsert). */
+/* Soal.gs — Bank soal: daftar, tambah/ubah (format jawaban benar + 3 pilihan salah), hapus, centang aktif massal,
+ * urutan, impor CSV (dry-run + upsert), dan unggah gambar soal ke Google Drive. */
 
 function aksiSoal_() {
   return {
@@ -7,7 +8,8 @@ function aksiSoal_() {
     'soal.hapus': { peran: SEMUA_ADMIN, tulis: true, fn: soalHapus_ },
     'soal.aktif': { peran: SEMUA_ADMIN, tulis: true, fn: soalAktif_ },
     'soal.urutan': { peran: SEMUA_ADMIN, tulis: true, fn: soalUrutan_ },
-    'soal.impor': { peran: SEMUA_ADMIN, tulis: true, fn: soalImpor_ }
+    'soal.impor': { peran: SEMUA_ADMIN, tulis: true, fn: soalImpor_ },
+    'soal.unggahGambar': { peran: SEMUA_ADMIN, tulis: true, kunciSendiri: true, fn: soalUnggahGambar_ }
   };
 }
 
@@ -26,7 +28,8 @@ function soalList_() {
     return {
       id: s.id, kategori: s.kategori, kesulitan: s.kesulitan, pertanyaan: s.pertanyaan,
       opsi_a: s.opsi_a, opsi_b: s.opsi_b, opsi_c: s.opsi_c, opsi_d: s.opsi_d,
-      kunci: s.kunci, penjelasan: s.penjelasan, aktif: bool_(s.aktif), urutan: angka_(s.urutan, 0), diubah_pada: s.diubah_pada
+      kunci: s.kunci, penjelasan: s.penjelasan, aktif: bool_(s.aktif), urutan: angka_(s.urutan, 0), diubah_pada: s.diubah_pada,
+      gambar: s.gambar ? String(s.gambar) : '', gambar_url: s.gambar ? urlGambar_(s.gambar) : ''
     };
   });
 }
@@ -56,12 +59,37 @@ function idSoalBaru_(semua) {
   return 'K' + n;
 }
 
+/* Format baru dari form admin: jawaban_benar + opsi_salah[3] → opsi_a..d + kunci.
+ * Soal baru: posisi jawaban benar diacak. Soal lama: tetap di huruf kuncinya semula. */
+function dariJawabanBenar_(s, lama) {
+  var benar = teks_(s.jawaban_benar, 300), salah = (s.opsi_salah || []).slice(0, 3).map(function (x) { return teks_(x, 300); }), g = {};
+  if (!benar) g.jawaban_benar = 'Jawaban benar wajib diisi';
+  [0, 1, 2].forEach(function (i) {
+    var x = salah[i] || '';
+    if (!x) g['opsi_salah_' + (i + 1)] = 'Pilihan salah wajib diisi';
+    else if (benar && x.toLowerCase() === benar.toLowerCase()) g['opsi_salah_' + (i + 1)] = 'Sama dengan jawaban benar';
+    else if (salah.slice(0, i).some(function (y) { return y.toLowerCase() === x.toLowerCase(); })) g['opsi_salah_' + (i + 1)] = 'Pilihan salah ganda';
+  });
+  if (Object.keys(g).length) throw galat_('VALIDATION', 'Periksa kembali isian soal.', g);
+  var kunci = lama && /^[ABCD]$/.test(String(lama.kunci)) ? String(lama.kunci) : 'ABCD'[Math.floor(Math.random() * 4)];
+  var o = { kunci: kunci }, j = 0;
+  'ABCD'.split('').forEach(function (h) { o['opsi_' + h.toLowerCase()] = h === kunci ? benar : salah[j++]; });
+  return o;
+}
+
 function soalSimpan_(ctx, p) {
-  var s = p.soal || {}, hasil = normalSoal_(s);
+  var s = Object.assign({}, p.soal || {}), lama = s.id ? DB.get('Soal', s.id) : null;
+  if (s.jawaban_benar !== undefined) Object.assign(s, dariJawabanBenar_(s, lama));
+  var hasil = normalSoal_(s);
   if (hasil.galat) throw galat_('VALIDATION', 'Periksa kembali isian soal.', hasil.galat);
   var o = hasil.soal, waktu = sekarangIso_();
   o.diubah_pada = waktu;
-  if (s.id && DB.get('Soal', s.id)) {
+  if (s.gambar !== undefined) {
+    var g = teks_(s.gambar, 100);
+    if (g && !/^[\w-]{20,100}$/.test(g)) throw galat_('VALIDATION', 'Gambar soal tidak valid. Unggah ulang gambarnya.', { gambar: 'Unggah ulang gambar' });
+    o.gambar = g;
+  }
+  if (lama) {
     if (s.aktif !== undefined) o.aktif = bool_(s.aktif);
     DB.update('Soal', s.id, o);
     catatLog_(ctx, 'ubah_soal', s.id, o.pertanyaan.slice(0, 80));
@@ -144,4 +172,34 @@ function soalImpor_(ctx, p) {
   if (!dry) catatLog_(ctx, 'impor_soal', '', res);
   res.dryRun = dry;
   return res;
+}
+
+/* ---------- Gambar soal (Google Drive) ---------- */
+function urlGambar_(id) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(String(id)) + '&sz=w' + GAMBAR.lebar; }
+
+function folderGambar_() {
+  var id = prop_('GAMBAR_FOLDER_ID');
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { } }
+  var baru = DriveApp.createFolder('QInduction - Gambar Soal');
+  baru.setDescription('Gambar soal kuis QInduction. Jangan hapus atau ganti nama berkas di folder ini.');
+  setProp_('GAMBAR_FOLDER_ID', baru.getId());
+  return baru;
+}
+
+/* Tidak memakai lock: hanya menulis ke Drive. Klien sudah mengecilkan gambar (maks ±1200 px). */
+function soalUnggahGambar_(ctx, p) {
+  var tipe = String(p.tipe || '').toLowerCase(), data = String(p.data || '').replace(/^data:[^,]*,/, '');
+  if (GAMBAR.tipe.indexOf(tipe) < 0) throw galat_('VALIDATION', 'Format gambar harus JPG, PNG, atau WebP.');
+  if (!data || data.length > Math.ceil(GAMBAR.maksByte * 4 / 3) + 8) throw galat_('VALIDATION', 'Ukuran gambar maksimal ' + Math.round(GAMBAR.maksByte / 1e6 * 10) / 10 + ' MB.');
+  var bytes;
+  try { bytes = Utilities.base64Decode(data); } catch (e) { throw galat_('VALIDATION', 'Data gambar rusak. Pilih ulang gambarnya.'); }
+  var ext = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[tipe];
+  var file = folderGambar_().createFile(Utilities.newBlob(bytes, tipe, 'soal-' + fmt_(new Date(), 'yyyyMMdd-HHmmss') + '-' + uuid_().slice(0, 6) + '.' + ext));
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); }
+  catch (e) {
+    try { file.setTrashed(true); } catch (x) { }
+    throw galat_('VALIDATION', 'Gambar tidak bisa dibagikan publik (dibatasi kebijakan akun Google). Peserta tidak akan bisa melihatnya.');
+  }
+  catatLog_(ctx, 'unggah_gambar', file.getId(), Math.round(bytes.length / 1024) + ' KB');
+  return { id: file.getId(), url: urlGambar_(file.getId()) };
 }
