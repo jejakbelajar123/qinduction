@@ -1,4 +1,4 @@
-# Panduan Instalasi QInduction v1.3.0
+# Panduan Instalasi QInduction v1.4.0
 
 QInduction adalah aplikasi kuis induction K3. Peserta mengerjakan kuis dari HP lewat tautan atau kode QR, admin mengelola bank soal, sesi, dan hasil dari portal admin. Backend berjalan di Google Apps Script dengan Google Sheets sebagai database, dan frontend berupa situs statis di GitHub Pages.
 
@@ -104,6 +104,7 @@ Buka portal admin dari alamat GitHub Pages, bukan dari berkas di laptop. Tautan 
 | Hasil terakhir | Tabel hasil, dashboard, Excel, dan PDF memakai percobaan terakhir tiap peserta per sesi. Percobaan sebelumnya tetap tersimpan dan terlihat di **Riwayat** pada detail hasil. |
 | Tambah soal | Admin mengisi pertanyaan, kategori, tingkat kesulitan, dan jawaban benar. Tiga pilihan salah dibuat otomatis oleh Gemini (bisa diubah). Posisi jawaban benar diacak. |
 | Gambar soal | Diunggah dari form soal, dikecilkan otomatis, disimpan di folder Google Drive `QInduction - Gambar Soal` (bisa dilihat siapa saja yang punya tautan), tampil di kuis, koreksi, dan email hasil. |
+| Patokan soal (akun demo) | Superadmin: **Bank Soal → Patokan soal**. Patokan = salinan cadangan bank soal + daftar kategori. Tampil ringkasan perbedaan (soal diubah/dihapus/baru). **Kembalikan ke patokan** membatalkan semua perubahan admin kapan saja; **Jadikan patokan** menyimpan bank soal saat ini sebagai patokan baru. Cocok untuk membagikan akun admin demo. Hasil peserta dan sesi tidak ikut berubah. |
 | Login & username | Admin masuk dengan **username + sandi** (bukan email). Username dibuat superadmin saat menambah admin. Ganti username lewat **Akun** (sendiri) atau **Kelola Admin → Ganti username** (superadmin): tautan konfirmasi dikirim ke email admin tersebut, dan username baru berlaku setelah tautan dibuka (24 jam). Sampai itu, username lama tetap berlaku. |
 | Ganti email admin | Email dipakai untuk konfirmasi ganti username. Ganti email lewat **Akun** atau **Kelola Admin**; email baru berlaku setelah tautan konfirmasi di email baru dibuka. |
 | Waktu pengerjaan | Tanggal (`yyyy-MM-dd`), jam mulai, jam selesai (WIB), dan durasi tersimpan di tab `Hasil`. Ekspor Excel/PDF menampilkan tanggal dalam format DD-MM-YYYY. |
@@ -145,6 +146,12 @@ Buka portal admin dari alamat GitHub Pages, bukan dari berkas di laptop. Tautan 
 2. Frontend: ganti berkas, naikkan angka `?v=` di `index.html`/`admin.html` dan `VERSI` di `sw.js`, lalu `git add .` → `git commit -m "…"` → `git push`.
 3. Memindahkan data dari spreadsheet QInduction lama: **Pengaturan → Migrasi data** (superadmin). Pindai dulu (tidak menulis apa pun), lalu Jalankan. Spreadsheet lama hanya dibaca dan migrasi aman diulang.
 
+## Catatan rilis v1.4.0
+
+- Fitur **Patokan soal** (khusus superadmin) di Bank Soal: kembalikan bank soal dan daftar kategori ke patokan kapan saja, misalnya setelah akun admin demo mengubah-ubah soal.
+- Patokan pertama dibuat otomatis saat `setupAppEnvironment` dari bank soal yang ada. Salinannya disimpan di tab tersembunyi `SoalPatokan`.
+- Patokan kosong (0 soal) tidak bisa dipulihkan, agar bank soal tidak terhapus.
+
 ## Catatan rilis v1.3.0
 
 - Login portal admin memakai **username + sandi**. Email tidak lagi dipakai untuk masuk.
@@ -182,7 +189,7 @@ Diuji dengan simulator Google Apps Script (latensi buatan 800 ms per panggilan) 
 | Simpan data → layar terbarui | 1 panggilan |
 | Peserta: buka sesi / mulai / kirim jawaban | masing-masing 1 panggilan |
 | Preflight CORS (OPTIONS) | 0 |
-| Uji fungsi backend | 46/46 lulus (termasuk 30 peserta mulai & kirim tanpa satu pun kunci server, dan id_klien anti percobaan ganda) |
+| Uji fungsi backend | 47/47 lulus (termasuk 30 peserta mulai & kirim tanpa satu pun kunci server, dan id_klien anti percobaan ganda) |
 
 ## Pustaka pihak ketiga (disertakan, tanpa CDN)
 
