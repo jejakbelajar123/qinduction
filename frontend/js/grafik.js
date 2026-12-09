@@ -68,6 +68,7 @@
 
   /* Kolom (tunggal atau bertumpuk). cfg: { data:[{lbl, judul, nilai:[..]}], seri:[{nama, warna}], tinggi, ambang:{fraksi, label}, labelTiap } */
   function kolom(wadah, cfg) {
+    if (!wadah || !wadah.isConnected) return; // halaman sudah berganti sebelum grafik digambar
     wadah.textContent = '';
     wadah.classList.add('viz-root');
     var data = cfg.data || [], seri = cfg.seri;
@@ -120,6 +121,7 @@
 
   /* Batang horizontal (HTML). cfg: { data:[{lbl, sub, nilai, teksNilai, tip}], maks, warna, kepalaTabel } */
   function batangH(wadah, cfg) {
+    if (!wadah || !wadah.isConnected) return;
     wadah.textContent = '';
     wadah.classList.add('viz-root');
     var data = cfg.data || [];
@@ -153,13 +155,14 @@
 
   /* Gambar ulang saat lebar wadah berubah (grafik SVG diukur sesuai piksel nyata) */
   function responsif(wadah, gambar) {
+    if (!wadah) return;
     gambar();
     if (!w.ResizeObserver) return;
     var lebar = wadah.clientWidth, t;
     var ro = new ResizeObserver(function () {
       if (!wadah.isConnected) { ro.disconnect(); return; }
       if (Math.abs(wadah.clientWidth - lebar) < 8) return;
-      lebar = wadah.clientWidth; clearTimeout(t); t = setTimeout(gambar, 120);
+      lebar = wadah.clientWidth; clearTimeout(t); t = setTimeout(function () { if (wadah.isConnected) gambar(); }, 120);
     });
     ro.observe(wadah);
   }

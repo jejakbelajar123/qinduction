@@ -98,7 +98,7 @@
     setTimeout(function () { Maskot.gerak(el.querySelector('.maskot'), 'dadah'); }, 500);
     if (simpan && !adaLanjut) hapusP();
     $('#mulaiIsi').onclick = function () { layarIdentitas(); };
-    if (adaLanjut) $('#lanjutkan').onclick = function () { S.p = simpan; if (S.p.deadline && Date.now() > S.p.deadline) return kirim(true); layarKuis(S.p.idx || 0); };
+    if (adaLanjut) $('#lanjutkan').onclick = function () { S.p = simpan; muatGambar(S.p.soal); if (S.p.deadline && Date.now() > S.p.deadline) return kirim(true); layarKuis(S.p.idx || 0); };
   }
 
   /* ---------- Identitas ---------- */
@@ -170,12 +170,14 @@
           maks: r.maks_percobaan, nama: r.nama, nama_sesi: r.nama_sesi
         };
         simpanP();
+        muatGambar(r.soal);
         if (r.dilanjutkan) QI.toast('Melanjutkan kuis yang belum selesai', 'sukses');
         layarKuis(S.p.idx);
       }).catch(function (er) {
         b.classList.remove('memuat'); b.disabled = false;
         if (er.code === 'VALIDATION' && er.fields) return tandai(er.fields);
         if (er.code === 'JATAH_HABIS') return layarPesan({ judul: 'Jatah percobaan habis', pesan: er.message, tombol: 'Kembali', kelas: 'biru', aksi: layarSambutan });
+        if (er.code === 'SUDAH_LULUS') return layarPesan({ ekspresi: 'senang', gerak: 'lompat', judul: 'Kamu sudah lulus!', pesan: er.message, tombol: 'Kembali', kelas: 'biru', aksi: layarSambutan });
         if (er.code === 'SESI_NONAKTIF') return layarPesan({ judul: 'Sesi sudah ditutup', pesan: er.message });
         QI.toast(er.message, 'galat', 4000);
       });
@@ -193,6 +195,7 @@
       (p.deadline ? '<span class="pewaktu" id="pewaktu" aria-live="off">' + IKON.jam + '<span id="sisaWaktu">--:--</span></span>' : '') + '</div>' +
       '<div class="isi"><div class="nomor-soal"><span class="no">Soal ' + (idx + 1) + ' dari ' + n + '</span><span class="chip">' + esc(s.kategori) + '</span></div>' +
       '<h1 class="pertanyaan" id="tanya">' + esc(s.pertanyaan) + '</h1>' +
+      (s.gambar ? '<button class="gambar-soal" type="button" id="perbesar" aria-label="Perbesar gambar soal"><img src="' + esc(s.gambar) + '" alt="Gambar untuk soal ' + (idx + 1) + '" decoding="async"></button>' : '') +
       '<div class="opsi-daftar" role="radiogroup" aria-labelledby="tanya">' + s.opsi.map(function (o, i) {
         var h = 'ABCD'[i];
         return '<button class="opsi" type="button" role="radio" aria-checked="' + (pilih === h) + '" data-h="' + h + '"><span class="huruf">' + h + '</span><span>' + esc(o) + '</span></button>';
@@ -223,7 +226,13 @@
         .then(function (ya) { if (ya) layarSambutan(); });
     };
     $('#daftarSoal').onclick = bukaNavigasi;
+    if ($('#perbesar')) $('#perbesar').onclick = function () { perbesarGambar(s.gambar, 'Soal ' + (idx + 1)); };
     mulaiTimer();
+  }
+  /* Gambar soal: dimuat lebih dulu agar tidak menunggu saat pindah soal */
+  function muatGambar(soal) { (soal || []).forEach(function (s) { if (s.gambar) { var i = new Image(); i.decoding = 'async'; i.src = s.gambar; } }); }
+  function perbesarGambar(src, judul) {
+    QI.bukaLembar('<h3>' + esc(judul) + '</h3><img class="gambar-besar" src="' + esc(src) + '" alt="' + esc(judul) + '"><div class="aksi"><button class="tombol kecil" type="button" data-tutup>Tutup</button></div>', { label: 'Gambar soal' });
   }
   function bukaNavigasi() {
     var p = S.p, l = QI.bukaLembar('<h3>Daftar soal</h3><p>Hijau = sudah dijawab. Ketuk nomor untuk pindah soal.</p><div class="navigasi-soal">' +
@@ -298,7 +307,7 @@
       '<div class="ubin"><b>' + QI.durasi(r.durasi_detik) + '</b><span>durasi</span></div><div class="ubin"><b>' + r.nilai_lulus + '</b><span>nilai lulus</span></div></div>' +
       '<div class="catatan-hasil"><div><span>Sesi</span><span>' + esc(r.nama_sesi) + '</span></div><div><span>Tanggal</span><span>' + QI.tglIndo(r.tanggal_mengerjakan) + '</span></div>' +
       '<div><span>Jam</span><span>' + esc(r.jam_mulai) + ' – ' + esc(r.jam_selesai) + ' WIB</span></div>' +
-      '<div><span>Percobaan</span><span>ke-' + r.percobaan_ke + ' · sisa ' + r.sisa_percobaan + '</span></div>' +
+      '<div><span>Percobaan</span><span>ke-' + r.percobaan_ke + (lulus ? ' · selesai, tidak perlu mengulang' : ' · sisa ' + r.sisa_percobaan) + '</span></div>' +
       (r.email_aktif && r.email ? '<div><span>Hasil dikirim ke</span><span>' + esc(samarkanEmail(r.email)) + '</span></div>' : '') + '</div>' +
       '<div class="bawah statis">' + (r.pembahasan ? '<button class="tombol penuh ' + (salah ? '' : 'biru') + '" type="button" id="lihatKoreksi">' + (salah ? 'Lihat koreksi ' + salah + ' jawaban salah' : 'Lihat pembahasan') + '</button>' : '') +
       (!lulus && r.sisa_percobaan > 0 ? '<button class="tombol putih penuh" type="button" id="cobaLagi">Coba lagi (' + r.sisa_percobaan + ' tersisa)</button>' : '') +
@@ -330,7 +339,7 @@
     daftar.forEach(function (x) {
       html += '<article class="bahas' + (x.benar ? '' : ' salah') + '"><div class="atas"><span>Soal ' + x.no + ' · ' + esc(x.kategori) + '</span>' +
         (x.benar ? '<span class="chip hijau">✓ Benar</span>' : '<span class="chip merah">✗ ' + (x.jawab ? 'Salah' : 'Tidak dijawab') + '</span>') + '</div>' +
-        '<p class="tanya">' + esc(x.pertanyaan) + '</p><ul>' + x.opsi.map(function (o, i) {
+        '<p class="tanya">' + esc(x.pertanyaan) + '</p>' + (x.gambar ? '<img class="gambar-bahas" src="' + esc(x.gambar) + '" alt="Gambar soal ' + x.no + '" loading="lazy">' : '') + '<ul>' + x.opsi.map(function (o, i) {
           var h = 'ABCD'[i], kelas = h === x.kunci ? 'kunci' : (h === x.jawab ? 'jawab-salah' : ''), tag = '';
           if (h === x.kunci) tag = h === x.jawab ? 'Jawabanmu · benar' : 'Jawaban benar';
           else if (h === x.jawab) tag = 'Jawabanmu';
