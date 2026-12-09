@@ -1,6 +1,6 @@
-# QInduction v1.1.0 — Kuis Induction K3
+# QInduction v1.2.0 — Kuis Induction K3
 
-Aplikasi kuis induction K3 bergaya kartu ceria untuk HP. Peserta masuk lewat tautan atau kode QR sesi, mengisi data diri, mengerjakan soal dengan hitung mundur, lalu melihat skor beserta koreksi jawaban yang salah. Admin mengelola bank soal (200 soal K3 awal, gambar soal, pilihan salah otomatis dengan Gemini), sesi kuis, pengaturan, dan hasil peserta (percobaan terakhir) dari portal admin.
+Aplikasi kuis induction K3 bergaya kartu ceria untuk HP. Peserta masuk lewat tautan atau kode QR sesi, mengisi data diri, mengerjakan soal dengan hitung mundur, lalu melihat skor beserta koreksi jawaban yang salah. Admin mengelola bank soal (200 soal K3 awal, gambar soal, pilihan salah otomatis dengan Gemini, kelola kategori), sesi kuis, pengaturan, dan hasil peserta (percobaan terakhir) dari portal admin.
 
 - **Backend**: Google Apps Script sebagai REST API JSON + Google Sheets (folder `backend/`)
 - **Frontend**: HTML/CSS/JS murni tanpa CDN, di-host di Vercel (folder `frontend/`, root directory proyek Vercel)

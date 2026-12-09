@@ -1,4 +1,4 @@
-# Panduan Instalasi QInduction v1.1.0
+# Panduan Instalasi QInduction v1.2.0
 
 QInduction adalah aplikasi kuis induction K3. Peserta mengerjakan kuis dari HP lewat tautan atau kode QR, admin mengelola bank soal, sesi, dan hasil dari portal admin. Backend berjalan di Google Apps Script dengan Google Sheets sebagai database, dan frontend berupa situs statis di GitHub Pages.
 
@@ -99,7 +99,7 @@ Buka portal admin dari alamat GitHub Pages, bukan dari berkas di laptop. Tautan 
 | Batas waktu | Diatur per sesi (0 = tanpa batas). Hitung mundur dimulai saat peserta menekan **Mulai kuis**; waktu mulai dicatat server. Saat habis, jawaban dikirim otomatis (toleransi jaringan 2 menit). |
 | Penilaian | Dilakukan di server. Kunci jawaban tidak pernah dikirim ke HP peserta sebelum kuis selesai. Urutan pilihan bisa diacak per peserta. |
 | Koreksi | Setelah selesai, soal yang salah menampilkan jawaban peserta (merah), jawaban benar (hijau), dan penjelasan. Koreksi yang sama ikut di email hasil. |
-| Percobaan | Dihitung per peserta (NIK + email) per sesi. Kuis yang terputus bisa dilanjutkan selama waktu masih ada. |
+| Percobaan | Dihitung per peserta (NIK atau email yang sama) per sesi, dari baris `Hasil` sejak reset jatah terakhir. Kuis yang terputus bisa dilanjutkan selama waktu masih ada. |
 | Sudah lulus | Peserta yang lulus (email **atau** NIK yang sama) tidak bisa mengerjakan sesi itu lagi. Admin bisa membuka kuncinya lewat **Reset jatah** di detail hasil. |
 | Hasil terakhir | Tabel hasil, dashboard, Excel, dan PDF memakai percobaan terakhir tiap peserta per sesi. Percobaan sebelumnya tetap tersimpan dan terlihat di **Riwayat** pada detail hasil. |
 | Tambah soal | Admin mengisi pertanyaan, kategori, tingkat kesulitan, dan jawaban benar. Tiga pilihan salah dibuat otomatis oleh Gemini (bisa diubah). Posisi jawaban benar diacak. |
@@ -124,6 +124,7 @@ Buka portal admin dari alamat GitHub Pages, bukan dari berkas di laptop. Tautan 
 | Email MailApp | ±100/hari (Gmail), ±1.500/hari (Workspace) | Email di atas kuota tetap di antrean dan dikirim esok hari. Status terlihat di menu Hasil. |
 | Waktu pemicu | ±90 menit/hari (Gmail) | Pemicu berjalan tiap 5 menit dan biasanya selesai dalam 1–3 detik. |
 | Cache per nilai | 100 KB (dipecah otomatis hingga ±2,7 MB per tab) | Tab `Hasil` nyaman sampai ±10.000 percobaan. Di atas itu, arsipkan baris lama ke spreadsheet lain. |
+| Eksekusi bersamaan | ±30 permintaan sekaligus per skrip | Permintaan ke-31 dst. ditolak Google sesaat; HP peserta mengulang otomatis dengan jeda acak, sehingga 200 peserta tetap terlayani dalam beberapa detik. |
 | Edit langsung di Sheets | Terlihat ≤ 1 jam | Jalankan `bersihkanCache` agar langsung terlihat. Sebaiknya ubah data lewat portal admin. |
 
 ## Fungsi yang bisa dijalankan dari editor Apps Script
@@ -142,6 +143,15 @@ Buka portal admin dari alamat GitHub Pages, bukan dari berkas di laptop. Tautan 
 1. Tempel ulang berkas backend yang berubah, jalankan `setupAppEnvironment` (aman diulang: menambah kolom baru dan merapikan data lama), lalu **Deploy → Kelola deployment → ikon pensil → Versi baru → Deploy** (URL `/exec` tetap sama).
 2. Frontend: ganti berkas, naikkan angka `?v=` di `index.html`/`admin.html` dan `VERSI` di `sw.js`, lalu `git add .` → `git commit -m "…"` → `git push`.
 3. Memindahkan data dari spreadsheet QInduction lama: **Pengaturan → Migrasi data** (superadmin). Pindai dulu (tidak menulis apa pun), lalu Jalankan. Spreadsheet lama hanya dibaca dan migrasi aman diulang.
+
+## Catatan rilis v1.2.0
+
+- **Kunci API Gemini**: kunci format baru dari Google AI Studio (diawali `AQ.`) kini diterima (sebelumnya selalu ditolak). Spasi, tanda kutip, atau baris baru yang ikut tersalin dibersihkan otomatis.
+- **Catatan bila gagal**: saat **Simpan & uji kunci** gagal, muncul catatan berisi penyebab, langkah perbaikan, dan detail teknis dari Google (mis. kunci salah, Generative Language API belum aktif beserta tautannya, kunci dibatasi situs/IP, wilayah belum didukung, kuota habis). Catatan percobaan terakhir tetap terlihat setelah halaman dimuat ulang.
+- **Kelola kategori** (Bank Soal → Kelola kategori): tambah kategori (boleh masih kosong), ganti nama (soal dan sesi ikut berganti), dan hapus. Kategori yang berisi soal hanya bisa dihapus setelah memilih: pindahkan soal ke kategori lain, atau hapus soalnya juga. Kategori yang menjadi satu-satunya kategori sebuah sesi aktif tidak bisa dihapus tanpa memindahkan soalnya.
+- **Tahan 200 peserta bersamaan**: mulai dan kirim kuis tidak lagi antre di satu kunci server. Setiap percobaan ditulis sebagai baris baru (atomik), jatah dan status lulus dihitung dari baris `Hasil`, dan email dikirim lewat antrean dengan jeda acak. Bila server Google sedang penuh, HP peserta mengulang otomatis (hingga 7–8 kali dengan jeda acak) tanpa membuat percobaan ganda; jawaban tetap aman di HP.
+- Identitas peserta kini juga tersimpan di setiap baris `Hasil`; tab `Peserta` diringkas ulang otomatis oleh pemicu berkala.
+- Jalankan `setupAppEnvironment` sekali setelah memperbarui (menambah kolom baru dan menyalin identitas ke hasil lama). Lakukan saat tidak ada kuis yang sedang berjalan.
 
 ## Catatan rilis v1.1.0
 
@@ -164,7 +174,7 @@ Diuji dengan simulator Google Apps Script (latensi buatan 800 ms per panggilan) 
 | Simpan data → layar terbarui | 1 panggilan |
 | Peserta: buka sesi / mulai / kirim jawaban | masing-masing 1 panggilan |
 | Preflight CORS (OPTIONS) | 0 |
-| Uji fungsi backend | 33/33 lulus |
+| Uji fungsi backend | 45/45 lulus (termasuk 30 peserta mulai & kirim tanpa satu pun kunci server, dan id_klien anti percobaan ganda) |
 
 ## Pustaka pihak ketiga (disertakan, tanpa CDN)
 
