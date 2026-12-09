@@ -3,7 +3,7 @@
  * hanya ada di Script Properties (lihat Keamanan.gs & Setup.gs). */
 
 var APP_NAMA = 'QInduction';
-var APP_VERSION = '1.2.0';
+var APP_VERSION = '1.3.0';
 
 /* Mode tabel:
  *  - 'memori' : seluruh tab dimuat ke memori + cache berversi (cepat dibaca, untuk tabel kecil-sedang)
@@ -41,8 +41,8 @@ var TAB = {
   StatSoal: { mode: 'memori', kolom: ['id', 'id_sesi', 'id_soal', 'dijawab', 'salah'], teks: ['id', 'id_sesi', 'id_soal'] },
   Admin: {
     mode: 'memori',
-    kolom: ['id', 'email', 'nama', 'peran', 'aktif', 'dibuat_oleh', 'dibuat_pada', 'login_terakhir'],
-    teks: ['id', 'dibuat_pada', 'login_terakhir']
+    kolom: ['id', 'email', 'nama', 'peran', 'aktif', 'dibuat_oleh', 'dibuat_pada', 'login_terakhir', 'username'],
+    teks: ['id', 'dibuat_pada', 'login_terakhir', 'username']
   },
   AntreanEmail: {
     mode: 'log',

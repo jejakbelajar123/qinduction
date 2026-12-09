@@ -63,7 +63,7 @@ function signToken_(p) {
 }
 function buatToken_(admin) {
   var now = Date.now();
-  return signToken_({ id: admin.id, e: admin.email, r: admin.peran, n: admin.nama || '', i: now, x: now + BATAS.sesiJam * 3600e3 });
+  return signToken_({ id: admin.id, e: admin.email, u: admin.username || '', r: admin.peran, n: admin.nama || '', i: now, x: now + BATAS.sesiJam * 3600e3 });
 }
 /* Kembalikan { id, e, r, n } atau null. Bila umur token > separuh masa berlaku, sesi.tokenBaru diisi (sliding). */
 function verifikasiToken_(t, sesi) {
@@ -76,7 +76,7 @@ function verifikasiToken_(t, sesi) {
     if (!p.x || p.x < Date.now()) return null;
     var rev = Number(CacheService.getScriptCache().get('rev_' + p.id) || prop_('REV_' + p.id) || 0);
     if (p.i < rev) return null;
-    var u = { id: p.id, e: p.e, r: p.r, n: p.n || '' };
+    var u = { id: p.id, e: p.e, u: p.u || '', r: p.r, n: p.n || '' };
     if (sesi && Date.now() - p.i > BATAS.sesiJam * 3600e3 / 2) {
       sesi.tokenBaru = signToken_({ id: p.id, e: p.e, r: p.r, n: p.n, i: Date.now(), x: Date.now() + BATAS.sesiJam * 3600e3 });
     }

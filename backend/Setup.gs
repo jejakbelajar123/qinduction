@@ -29,6 +29,7 @@ function setupAppEnvironment() {
     if (rapi) Logger.log('🧹 Data lama disesuaikan v1.1: ' + rapi);
     var rapi12 = rapikanDataV12_();
     if (rapi12) Logger.log('🧹 Data lama disesuaikan v1.2: ' + rapi12);
+    beriUsernameAdmin_();
 
     /* 3. Secret sesi (tidak ditimpa bila sudah ada) */
     secret_();
@@ -52,13 +53,14 @@ function setupAppEnvironment() {
       var email = '';
       try { email = Session.getEffectiveUser().getEmail(); } catch (e) { }
       if (!email) email = 'superadmin@contoh.com';
-      var adm = { id: 'A' + uuid_().slice(0, 10).toUpperCase(), email: email.toLowerCase(), nama: 'Superadmin', peran: 'superadmin', aktif: true, dibuat_oleh: 'setup', dibuat_pada: sekarangIso_(), login_terakhir: '' };
+      var adm = { id: 'A' + uuid_().slice(0, 10).toUpperCase(), username: 'superadmin', email: email.toLowerCase(), nama: 'Superadmin', peran: 'superadmin', aktif: true, dibuat_oleh: 'setup', dibuat_pada: sekarangIso_(), login_terakhir: '' };
       shAdm.getRange(2, 1, 1, TAB.Admin.kolom.length).setValues([TAB.Admin.kolom.map(function (c) { return sel_(adm[c]); })]);
       var sandi = sandiAcak_(12);
       simpanSandi_(adm.id, sandi);
       flushProp_();
       Logger.log('🔐 AKUN SUPERADMIN (catat sekarang — sandi hanya tampil sekali di log ini):');
-      Logger.log('   Email : ' + adm.email);
+      Logger.log('   Username : ' + adm.username);
+      Logger.log('   Email    : ' + adm.email + ' (untuk konfirmasi ganti username)');
       Logger.log('   Sandi : ' + sandi);
       Logger.log('   Lupa sandi? Jalankan fungsi resetSandiSuperadmin.');
     } else {
@@ -82,9 +84,37 @@ function resetSandiSuperadmin() {
   var sandi = sandiAcak_(12);
   simpanSandi_(adm.id, sandi);
   cabutSesi_(adm.id);
-  CacheService.getScriptCache().remove('kunci_login_' + String(adm.email).toLowerCase());
+  CacheService.getScriptCache().remove('kunci_login_' + normUsername_(adm.username));
   flushProp_();
-  Logger.log('🔐 Sandi baru superadmin ' + adm.email + ' : ' + sandi);
+  Logger.log('🔐 Sandi baru superadmin — username: ' + (adm.username || '(belum ada, jalankan setupAppEnvironment)') + ' · sandi: ' + sandi);
+}
+
+/* v1.3: login memakai username. Admin lama yang belum punya username diberi username otomatis:
+ * superadmin pertama → "superadmin", lainnya → bagian depan email (dirapikan, dibuat unik). Ditampilkan di log. */
+function beriUsernameAdmin_() {
+  var sh = ss_().getSheetByName('Admin'), last = sh.getLastRow();
+  if (last < 2) return;
+  var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  var iU = head.indexOf('username'), iE = head.indexOf('email'), iP = head.indexOf('peran'), iN = head.indexOf('nama');
+  if (iU < 0) return;
+  var data = sh.getRange(2, 1, last - 1, head.length).getValues(), dipakai = {}, ubah = [];
+  data.forEach(function (r) { var u = normUsername_(r[iU]); if (u) dipakai[u] = 1; });
+  var adaSuper = false;
+  data.forEach(function (r, i) {
+    if (normUsername_(r[iU]) || !String(r[0])) return;
+    var dasar = '';
+    if (!adaSuper && r[iP] === 'superadmin' && !dipakai.superadmin) { dasar = 'superadmin'; adaSuper = true; }
+    else dasar = String(r[iE] || r[iN] || 'admin').split('@')[0].toLowerCase().replace(/[^a-z0-9._-]+/g, '').replace(/^[._-]+|[._-]+$/g, '').slice(0, 24);
+    if (dasar.length < 3) dasar = (dasar + 'admin').slice(0, 24);
+    var u = dasar, k = 2;
+    while (dipakai[u]) u = dasar + k++;
+    dipakai[u] = 1; r[iU] = u;
+    ubah.push(i);
+    Logger.log('👤 Username login untuk ' + r[iN] + ' (' + r[iE] + '): ' + u);
+  });
+  if (!ubah.length) return;
+  sh.getRange(2, iU + 1, data.length, 1).setNumberFormat('@').setValues(data.map(function (r) { return [r[iU]]; }));
+  bersihkanCache();
 }
 
 /* Pemicu tiap 5 menit: kirim sisa antrean email + hangatkan cache. Aman diulang (pemicu lama diganti). */
