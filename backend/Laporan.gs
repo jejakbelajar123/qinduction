@@ -7,7 +7,7 @@ function aksiLaporan_() {
 
 function dashData_(ctx, p) {
   var r = rentang_(p), idSesi = teks_(p.id_sesi, 20), hariIni = fmt_(new Date(), 'yyyy-MM-dd');
-  var semuaPercobaan = DB.all('Hasil').filter(function (h) { return !idSesi || h.id_sesi === idSesi; });
+  var semuaPercobaan = hasilAktif_().filter(function (h) { return !idSesi || h.id_sesi === idSesi; });
   var akhir = hasilTerakhir_(semuaPercobaan).map(function (x) { return x.h; });
   var dalam = akhir.filter(function (h) { var t = String(h.tanggal_mengerjakan); return t >= r.dari && t <= r.sampai; });
   var selesai = dalam.filter(function (h) { return h.status === 'Selesai'; });

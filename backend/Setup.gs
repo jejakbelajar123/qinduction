@@ -203,7 +203,7 @@ function rapikanDataV12_() {
 function sinkronPeserta_() {
   return kunci_(function () {
     var m = {};
-    DB.all('Hasil').forEach(function (h) {
+    hasilAktif_().forEach(function (h) {
       var x = m[h.id_peserta] = m[h.id_peserta] || { n: 0, terbaik: null, akhir: null, identitas: null };
       x.n++;
       if (h.status === 'Selesai') {

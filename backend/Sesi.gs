@@ -21,7 +21,7 @@ function poolSoal_(sesi) {
 
 function sesiList_() {
   var hitung = {}, orang = {};
-  var hasil = DB.all('Hasil'), lulus = {};
+  var hasil = hasilAktif_(), lulus = {};
   hasil.forEach(function (r) {
     var o = orang[r.id_sesi] = orang[r.id_sesi] || {};
     if (!o[r.id_peserta]) { o[r.id_peserta] = 1; (hitung[r.id_sesi] = hitung[r.id_sesi] || { peserta: 0, percobaan: 0 }).peserta++; }
@@ -109,7 +109,7 @@ function sesiNonaktif_(ctx, p) {
 function sesiHapus_(ctx, p) {
   var s = DB.get('SesiKuis', p.id);
   if (!s) throw galat_('NOT_FOUND', 'Sesi tidak ditemukan.');
-  var dipakai = DB.all('Hasil').some(function (h) { return h.id_sesi === s.id; });
+  var dipakai = hasilAktif_().some(function (h) { return h.id_sesi === s.id; });
   if (dipakai) throw galat_('VALIDATION', 'Sesi sudah dikerjakan peserta sehingga tidak bisa dihapus. Nonaktifkan saja.');
   DB.remove('SesiKuis', [s.id]);
   catatLog_(ctx, 'hapus_sesi', s.id, s.nama_sesi);

@@ -99,8 +99,11 @@ function resetMs_(j) { return !j ? 0 : angka_(j.direset_ms, 0) || (j.direset_pad
 /* Semua percobaan di sesi ini milik orang yang sama (email ATAU NIK sama), yang dihitung sejak reset terakhir */
 function riwayatOrang_(sesi, d) {
   var lihat = {}, hasil = [];
+  hasil.pidDikenal = '';
   LT.cari('Hasil', 'email', d.email, 40).concat(LT.cari('Hasil', 'nik', d.nik, 40)).forEach(function (h) {
-    if (h.id_sesi !== sesi.id || lihat[h.id + '@' + h.__baris]) return;
+    /* id peserta yang sudah ada (mis. setelah admin memperbaiki data peserta) dipakai lagi agar riwayatnya tetap satu */
+    if (!hasil.pidDikenal && h.email === d.email && String(h.nik) === d.nik) hasil.pidDikenal = h.id_peserta;
+    if (h.id_sesi !== sesi.id || h.dihapus || lihat[h.id + '@' + h.__baris]) return;
     lihat[h.id + '@' + h.__baris] = 1;
     if (angka_(h.mulai_ms, 0) >= waktuReset_(h.id_peserta, sesi.id)) hasil.push(h);
   });
@@ -129,6 +132,10 @@ function kuisMulai_(ctx, p) {
   var c = CacheService.getScriptCache();
   if (idKlien && c.get('mulai_' + idHasil)) Utilities.sleep(1500); // permintaan kembar sedang ditulis: tunggu lalu baca ulang
   var riwayat = riwayatOrang_(sesi, d);
+  if (riwayat.pidDikenal && riwayat.pidDikenal !== pid) {
+    pid = riwayat.pidDikenal;
+    if (idKlien) idHasil = 'H' + hashPendek_(idKlien + '|' + pid).replace(/[-_]/g, 'X').toUpperCase().slice(0, 16);
+  }
 
   /* Sudah lulus (email atau NIK yang sama) → tidak boleh mengerjakan lagi */
   var lulus = riwayat.filter(function (h) { return h.status === 'Selesai' && bool_(h.lulus); })[0];
@@ -204,6 +211,7 @@ function kuisKirim_(ctx, p) {
   if (!id || !samaAman_(kunciPercobaan_(id), String(p.kunci || ''))) throw galat_('FORBIDDEN', 'Percobaan kuis tidak valid.');
   var h = LT.ambil('Hasil', id);
   if (!h) throw galat_('NOT_FOUND', 'Percobaan kuis tidak ditemukan.');
+  if (h.dihapus) throw galat_('NOT_FOUND', 'Percobaan ini sudah dihapus oleh admin. Silakan mulai kuis lagi.');
   var k = konfig_(), sesi = DB.get('SesiKuis', h.id_sesi), maks = angka_(k.maks_percobaan, 3);
   if (!h.email) { var ps = DB.get('Peserta', h.id_peserta); if (ps) h.email = ps.email; } // percobaan versi lama
   var det = LT.ambil('HasilDetail', id);

@@ -70,7 +70,7 @@ function durasiTeks_(det) {
 
 function susunEmail_(idHasil) {
   var h = LT.ambil('Hasil', idHasil);
-  if (!h || h.status !== 'Selesai') return null;
+  if (!h || h.status !== 'Selesai' || h.dihapus) return null;
   var k = konfig_(), ps = identitas_(h), sesi = DB.get('SesiKuis', h.id_sesi) || {};
   var det = LT.ambil('HasilDetail', h.id) || {}, snap = JSON.parse(det.soal_json || '[]'), jawab = JSON.parse(det.jawaban_json || '{}');
   var bahas = pembahasan_(snap, jawab), salah = bahas.filter(function (x) { return !x.benar; }), lulus = bool_(h.lulus);
