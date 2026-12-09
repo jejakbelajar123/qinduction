@@ -1,4 +1,4 @@
-# Panduan Instalasi QInduction v1.4.0
+# Panduan Instalasi QInduction v1.4.1
 
 QInduction adalah aplikasi kuis induction K3. Peserta mengerjakan kuis dari HP lewat tautan atau kode QR, admin mengelola bank soal, sesi, dan hasil dari portal admin. Backend berjalan di Google Apps Script dengan Google Sheets sebagai database, dan frontend berupa situs statis di GitHub Pages.
 
@@ -145,6 +145,13 @@ Buka portal admin dari alamat GitHub Pages, bukan dari berkas di laptop. Tautan 
 1. Tempel ulang berkas backend yang berubah, jalankan `setupAppEnvironment` (aman diulang: menambah kolom baru dan merapikan data lama), lalu **Deploy → Kelola deployment → ikon pensil → Versi baru → Deploy** (URL `/exec` tetap sama).
 2. Frontend: ganti berkas, naikkan angka `?v=` di `index.html`/`admin.html` dan `VERSI` di `sw.js`, lalu `git add .` → `git commit -m "…"` → `git push`.
 3. Memindahkan data dari spreadsheet QInduction lama: **Pengaturan → Migrasi data** (superadmin). Pindai dulu (tidak menulis apa pun), lalu Jalankan. Spreadsheet lama hanya dibaca dan migrasi aman diulang.
+
+## Catatan rilis v1.4.1 (hanya frontend)
+
+- Setiap lembar/form (tambah soal, sesi, kategori, akun, dll.) punya tombol **X** di pojok kanan atas. Di HP, tombol **kembali** juga menutup form, bukan keluar dari halaman.
+- Simpan soal dan simpan sesi terasa instan: form langsung tertutup dan penyimpanan berjalan di latar. Bila server menolak, form muncul lagi lengkap dengan pesan galatnya.
+- Data portal admin disimpan di perangkat (dihapus saat keluar), sehingga membuka ulang portal langsung tampil tanpa menunggu server.
+- Tulisan "Apps Script" dihapus dari halaman masuk.
 
 ## Catatan rilis v1.4.0
 
