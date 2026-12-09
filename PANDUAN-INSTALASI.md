@@ -1,4 +1,4 @@
-# Panduan Instalasi QInduction v1.4.1
+# Panduan Instalasi QInduction v1.5.0
 
 QInduction adalah aplikasi kuis induction K3. Peserta mengerjakan kuis dari HP lewat tautan atau kode QR, admin mengelola bank soal, sesi, dan hasil dari portal admin. Backend berjalan di Google Apps Script dengan Google Sheets sebagai database, dan frontend berupa situs statis di GitHub Pages.
 
@@ -146,6 +146,14 @@ Buka portal admin dari alamat GitHub Pages, bukan dari berkas di laptop. Tautan 
 2. Frontend: ganti berkas, naikkan angka `?v=` di `index.html`/`admin.html` dan `VERSI` di `sw.js`, lalu `git add .` → `git commit -m "…"` → `git push`.
 3. Memindahkan data dari spreadsheet QInduction lama: **Pengaturan → Migrasi data** (superadmin). Pindai dulu (tidak menulis apa pun), lalu Jalankan. Spreadsheet lama hanya dibaca dan migrasi aman diulang.
 
+## Catatan rilis v1.5.0
+
+- **Hasil Peserta** kini bisa dikelola:
+  - **Ubah data peserta** (detail hasil → Ubah data peserta): perbaiki nama, email, posisi, NIK, tempat/tanggal lahir. Berlaku untuk semua hasil peserta itu. Admin biasa melihat NIK tersamar; kosongkan kolom NIK bila tidak diubah.
+  - **Hapus hasil**: dari detail, atau centang beberapa baris di daftar lalu **Hapus hasil**. Pilih hapus semua percobaan peserta di sesi itu atau hanya percobaan tersebut. Percobaan yang dihapus tidak lagi dihitung sebagai jatah (peserta bisa mengerjakan lagi).
+  - **Pulihkan** (khusus superadmin): filter status **Terhapus**, centang, lalu **Pulihkan**. Hasil yang dihapus tetap tersimpan di Sheets (kolom `dihapus` terisi) sehingga tidak ada data yang hilang permanen.
+- Jalankan `setupAppEnvironment` sekali setelah memperbarui (menambah kolom `dihapus` di tab Hasil).
+
 ## Catatan rilis v1.4.1 (hanya frontend)
 
 - Setiap lembar/form (tambah soal, sesi, kategori, akun, dll.) punya tombol **X** di pojok kanan atas. Di HP, tombol **kembali** juga menutup form, bukan keluar dari halaman.
@@ -196,7 +204,7 @@ Diuji dengan simulator Google Apps Script (latensi buatan 800 ms per panggilan) 
 | Simpan data → layar terbarui | 1 panggilan |
 | Peserta: buka sesi / mulai / kirim jawaban | masing-masing 1 panggilan |
 | Preflight CORS (OPTIONS) | 0 |
-| Uji fungsi backend | 47/47 lulus (termasuk 30 peserta mulai & kirim tanpa satu pun kunci server, dan id_klien anti percobaan ganda) |
+| Uji fungsi backend | 48/48 lulus (termasuk 30 peserta mulai & kirim tanpa satu pun kunci server, dan id_klien anti percobaan ganda) |
 
 ## Pustaka pihak ketiga (disertakan, tanpa CDN)
 
