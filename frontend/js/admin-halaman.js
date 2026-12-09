@@ -853,11 +853,12 @@
         var me = A.Sesi.boot.me;
         ctx.el.innerHTML = kepala('Kelola Admin', 'Superadmin mengelola akun admin. Sandi awal dibuat otomatis dan hanya tampil sekali.', '<button class="tombol kecil" type="button" data-aksi="baru">' + ikon('plus', 16) + 'Tambah admin</button>') +
           '<div class="daftar-kartu dua">' + daftar.map(function (a) {
-            return '<article class="kartu-sesi"><div class="judul"><div style="display:flex;gap:12px;align-items:center;min-width:0"><span class="avatar" style="' + (a.aktif ? '' : 'background:var(--garis-kuat)') + '">' + esc(String(a.nama || '?').slice(0, 1).toUpperCase()) + '</span><div style="min-width:0"><h3>' + esc(a.nama) + (a.id === me.id ? ' <small style="color:var(--teks-lemah)">(Anda)</small>' : '') + '</h3><div style="font-size:13px;color:var(--teks-lemah);word-break:break-all">' + esc(a.email) + '</div></div></div>' +
+            return '<article class="kartu-sesi"><div class="judul"><div style="display:flex;gap:12px;align-items:center;min-width:0"><span class="avatar" style="' + (a.aktif ? '' : 'background:var(--garis-kuat)') + '">' + esc(String(a.nama || '?').slice(0, 1).toUpperCase()) + '</span><div style="min-width:0"><h3>' + esc(a.nama) + (a.id === me.id ? ' <small style="color:var(--teks-lemah)">(Anda)</small>' : '') + '</h3><div style="font-size:13px;color:var(--teks-lemah);word-break:break-all"><b>@' + esc(a.username || '-') + '</b> · ' + esc(a.email) + '</div></div></div>' +
               '<span class="chip ' + (a.peran === 'superadmin' ? 'biru' : '') + '">' + (a.peran === 'superadmin' ? 'Superadmin' : 'Admin') + '</span></div>' +
               '<div class="meta"><span class="chip ' + (a.aktif ? 'hijau' : 'merah') + '">' + (a.aktif ? 'Aktif' : 'Nonaktif') + '</span><span class="chip">Login terakhir: ' + (a.login_terakhir ? QI.tglIndo(a.login_terakhir) + ' ' + String(a.login_terakhir).slice(11, 16) : 'belum pernah') + '</span>' +
+              (a.username_tertunda ? '<span class="chip kuning" title="Menunggu konfirmasi lewat email admin">' + ikon('surat', 13) + 'Username baru menunggu konfirmasi: ' + esc(a.username_tertunda.username) + '</span>' : '') +
               (a.email_tertunda ? '<span class="chip kuning" title="Menunggu konfirmasi dari email baru">' + ikon('surat', 13) + 'Menunggu konfirmasi ' + esc(a.email_tertunda.email) + '</span>' : '') + '</div>' +
-              (a.id === me.id ? '<div class="baris-aksi"><button class="tombol putih kecil" type="button" data-akun-saya>' + ikon('surat', 16) + 'Ganti email / sandi saya</button></div>' : '<div class="baris-aksi"><button class="tombol putih kecil" type="button" data-aksi="ubah" data-id="' + a.id + '">' + ikon('pensil', 16) + 'Ubah</button><button class="tombol putih kecil" type="button" data-aksi="email" data-id="' + a.id + '">' + ikon('surat', 16) + 'Ganti email</button><button class="tombol putih kecil" type="button" data-aksi="reset" data-id="' + a.id + '">' + ikon('kunci', 16) + 'Reset sandi</button>' +
+              (a.id === me.id ? '<div class="baris-aksi"><button class="tombol putih kecil" type="button" data-akun-saya>' + ikon('surat', 16) + 'Ganti username / email / sandi saya</button></div>' : '<div class="baris-aksi"><button class="tombol putih kecil" type="button" data-aksi="ubah" data-id="' + a.id + '">' + ikon('pensil', 16) + 'Ubah</button><button class="tombol putih kecil" type="button" data-aksi="username" data-id="' + a.id + '">' + ikon('pensil', 16) + 'Ganti username</button><button class="tombol putih kecil" type="button" data-aksi="email" data-id="' + a.id + '">' + ikon('surat', 16) + 'Ganti email</button><button class="tombol putih kecil" type="button" data-aksi="reset" data-id="' + a.id + '">' + ikon('kunci', 16) + 'Reset sandi</button>' +
                 '<button class="tombol putih kecil" type="button" data-aksi="aktif" data-id="' + a.id + '">' + (a.aktif ? ikon('jeda', 16) + 'Nonaktifkan' : ikon('main', 16) + 'Aktifkan') + '</button></div>') + '</article>';
           }).join('') + '</div>';
         ctx.el.addEventListener('click', function (e) {
@@ -867,19 +868,20 @@
           var aksi = b.getAttribute('data-aksi'), a = daftar.filter(function (x) { return x.id === b.getAttribute('data-id'); })[0];
           if (aksi === 'baru' || aksi === 'ubah') return bukaFormAdmin(a);
           if (aksi === 'email') return bukaGantiEmailAdmin(a);
+          if (aksi === 'username') return bukaGantiUsernameAdmin(a);
           if (aksi === 'reset') return QI.konfirmasi({ judul: 'Reset sandi ' + a.nama + '?', pesan: 'Sandi lama langsung tidak berlaku dan ' + a.nama + ' keluar dari semua perangkat.', ya: 'Reset sandi', bahaya: true }).then(function (ya) {
-            if (ya) tulis('admin.resetSandi', { id: a.id }).then(function (r) { tampilSandi(a.email, r.sandiBaru, 'Sandi baru'); }).catch(function (er) { QI.toast(er.message, 'galat'); });
+            if (ya) tulis('admin.resetSandi', { id: a.id }).then(function (r) { tampilSandi(a.username, r.sandiBaru, 'Sandi baru'); }).catch(function (er) { QI.toast(er.message, 'galat'); });
           });
           if (aksi === 'aktif') {
             A.tombolMuat(b, true);
-            return tulis('admin.simpan', { admin: { id: a.id, email: a.email, nama: a.nama, peran: a.peran, aktif: !a.aktif } }).then(function () { QI.toast(a.nama + (a.aktif ? ' dinonaktifkan' : ' diaktifkan'), 'sukses'); }).catch(function (er) { A.tombolMuat(b, false); QI.toast(er.message, 'galat', 4000); });
+            return tulis('admin.simpan', { admin: { id: a.id, username: a.username, email: a.email, nama: a.nama, peran: a.peran, aktif: !a.aktif } }).then(function () { QI.toast(a.nama + (a.aktif ? ' dinonaktifkan' : ' diaktifkan'), 'sukses'); }).catch(function (er) { A.tombolMuat(b, false); QI.toast(er.message, 'galat', 4000); });
           }
         });
       });
     }
   });
-  function tampilSandi(email, sandi, judul) {
-    var l = QI.bukaLembar('<h3>' + esc(judul) + '</h3><p>Berikan email dan sandi ini kepada admin yang bersangkutan. Sandi <b>hanya tampil sekali</b>; minta admin menggantinya setelah masuk.</p><dl class="kv"><dt>Email</dt><dd>' + esc(email) + '</dd></dl><div class="sandi-tampil">' + esc(sandi) + '</div>' +
+  function tampilSandi(username, sandi, judul) {
+    var l = QI.bukaLembar('<h3>' + esc(judul) + '</h3><p>Berikan username dan sandi ini kepada admin yang bersangkutan. Sandi <b>hanya tampil sekali</b>; minta admin menggantinya setelah masuk.</p><dl class="kv"><dt>Username</dt><dd>' + esc(username) + '</dd></dl><div class="sandi-tampil">' + esc(sandi) + '</div>' +
       '<div class="aksi"><button class="tombol putih kecil" type="button" id="sSalin">' + ikon('salin', 16) + 'Salin sandi</button><button class="tombol kecil" type="button" data-tutup>Sudah saya catat</button></div>', { label: judul, tutupLuar: false });
     $('#sSalin', l.el).onclick = function () { A.salinTeks(sandi, 'Sandi'); };
   }
@@ -890,12 +892,19 @@
       '<div class="aksi"><button class="tombol putih kecil" type="button" data-tutup>Tutup</button><button class="tombol kecil" type="submit" id="tEmail">' + ikon('surat', 16) + 'Kirim tautan konfirmasi</button></div></form>', { label: 'Ganti email admin' });
     A.pasangGantiEmail(l.el, a.id, function () { return a.email_tertunda; }, function () { Router.tampilkan({ diam: true }); });
   }
+  function bukaGantiUsernameAdmin(a) {
+    var l = QI.bukaLembar('<h3>Ganti username ' + esc(a.nama) + '</h3><dl class="kv"><dt>Username sekarang</dt><dd>' + esc(a.username || '-') + '</dd><dt>Email konfirmasi</dt><dd>' + esc(a.email) + '</dd></dl>' +
+      A.formUsernameHtml('', 'Tautan konfirmasi dikirim ke email ' + a.nama + '. Username baru berlaku setelah ' + a.nama + ' membuka tautan itu.').replace('<div class="aksi">', '<div class="aksi"><button class="tombol putih kecil" type="button" data-tutup>Tutup</button>'), { label: 'Ganti username admin' });
+    A.pasangGantiUsername(l.el, a.id, function () { return a.username_tertunda; }, function () { Router.tampilkan({ diam: true }); });
+  }
   function bukaFormAdmin(a) {
     var peran = a ? a.peran : 'admin';
     var l = QI.bukaLembar('<h3>' + (a ? 'Ubah admin' : 'Tambah admin') + '</h3><form class="form-grid" id="formAdm" novalidate>' +
       '<div class="isian" data-f="nama"><label for="aNama">Nama</label><input id="aNama" value="' + esc(a ? a.nama : '') + '" maxlength="80" autofocus><span class="galat"></span></div>' +
+      '<div class="isian" data-f="username"><label for="aUser">Username (untuk login)</label><input id="aUser" value="' + esc(a ? a.username : '') + '" maxlength="30" autocapitalize="off" autocorrect="off" spellcheck="false"' + (a && a.username ? ' readonly aria-describedby="aUserKet"' : '') + '>' +
+      (a && a.username ? '<span class="bantuan" id="aUserKet">Username diganti lewat tombol <b>Ganti username</b>, karena perlu dikonfirmasi lewat email admin.</span>' : '<span class="bantuan">Huruf kecil, angka, titik, garis bawah, atau tanda hubung; 3–30 karakter. Contoh: budi.hse</span>') + '<span class="galat"></span></div>' +
       '<div class="isian" data-f="email"><label for="aEmail">Email</label><input id="aEmail" type="email" value="' + esc(a ? a.email : '') + '" maxlength="120" autocapitalize="off"' + (a ? ' readonly aria-describedby="aEmailKet"' : '') + '>' +
-      (a ? '<span class="bantuan" id="aEmailKet">Email diganti lewat tombol <b>Ganti email</b> di kartu admin, karena alamat baru harus dikonfirmasi dulu.</span>' : '<span class="bantuan">Gunakan email aktif milik admin tersebut.</span>') + '<span class="galat"></span></div>' +
+      (a ? '<span class="bantuan" id="aEmailKet">Email diganti lewat tombol <b>Ganti email</b> di kartu admin, karena alamat baru harus dikonfirmasi dulu.</span>' : '<span class="bantuan">Email aktif milik admin tersebut. Dipakai untuk konfirmasi ganti username.</span>') + '<span class="galat"></span></div>' +
       '<div class="isian"><span class="label">Peran</span><div class="segmen" id="aPeran"><button type="button" data-peran="admin" aria-pressed="' + (peran === 'admin') + '">Admin</button><button type="button" data-peran="superadmin" aria-pressed="' + (peran === 'superadmin') + '">Superadmin</button></div>' +
       '<span class="bantuan">Admin: kelola soal, sesi, pengaturan, dan hasil (NIK tersamar). Superadmin: semua, termasuk kelola admin, log, dan NIK lengkap.</span></div>' +
       '<div class="aksi"><button class="tombol putih kecil" type="button" data-tutup>Batal</button><button class="tombol kecil" type="submit" id="aSimpan">' + (a ? 'Simpan' : 'Buat akun') + '</button></div></form>', { label: 'Form admin' });
@@ -903,11 +912,11 @@
     var form = $('#formAdm', l.el);
     form.onsubmit = function (e) {
       e.preventDefault();
-      var data = { nama: $('#aNama', l.el).value.trim(), email: $('#aEmail', l.el).value.trim(), peran: peran, aktif: a ? a.aktif : true };
+      var data = { nama: $('#aNama', l.el).value.trim(), username: $('#aUser', l.el).value.trim().toLowerCase(), email: $('#aEmail', l.el).value.trim(), peran: peran, aktif: a ? a.aktif : true };
       if (a) data.id = a.id;
       var tb = $('#aSimpan', l.el);
       A.tombolMuat(tb, true);
-      tulis('admin.simpan', { admin: data }).then(function (r) { l.tutup(); if (r.sandiAwal) tampilSandi(data.email, r.sandiAwal, 'Akun admin dibuat'); else QI.toast('Perubahan disimpan', 'sukses'); })
+      tulis('admin.simpan', { admin: data }).then(function (r) { l.tutup(); if (r.sandiAwal) tampilSandi(r.username || data.username, r.sandiAwal, 'Akun admin dibuat'); else QI.toast('Perubahan disimpan', 'sukses'); })
         .catch(function (er) { A.tombolMuat(tb, false); if (!A.tandaiGalat(form, er)) QI.toast(er.message, 'galat', 4000); });
     };
   }
@@ -918,7 +927,7 @@
     aktifkan_soal: 'Aktifkan soal', nonaktifkan_soal: 'Nonaktifkan soal', urutkan_soal: 'Urutkan soal', impor_soal: 'Impor soal', buat_sesi: 'Buat sesi', ubah_sesi: 'Ubah sesi',
     publikasi_sesi: 'Publikasikan sesi', nonaktifkan_sesi: 'Nonaktifkan sesi', hapus_sesi: 'Hapus sesi', reset_jatah: 'Reset jatah peserta', kirim_ulang_email: 'Kirim ulang email',
     tambah_admin: 'Tambah admin', ubah_admin: 'Ubah admin', reset_sandi_admin: 'Reset sandi admin', migrasi_data: 'Migrasi data',
-    minta_ganti_email: 'Minta ganti email', batal_ganti_email: 'Batal ganti email', ganti_email: 'Email admin diganti', ubah_ai: 'Ubah asisten AI', unggah_gambar: 'Unggah gambar soal'
+    minta_ganti_email: 'Minta ganti email', batal_ganti_email: 'Batal ganti email', ganti_email: 'Email admin diganti', minta_ganti_username: 'Minta ganti username', batal_ganti_username: 'Batal ganti username', ganti_username: 'Username admin diganti', ubah_ai: 'Ubah asisten AI', unggah_gambar: 'Unggah gambar soal'
   };
   function pLog(h) { return rentang(h); }
   Router.daftar('log', {

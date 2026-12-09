@@ -172,7 +172,7 @@
       (pesan ? '<div class="kotak-pesan ' + (o.jenis || 'info') + '" role="status">' + esc(pesan) + '</div>' : '') +
       (!QI.urlSiap() ? '<div class="kotak-pesan galat">Alamat server (GAS_API_URL) di <b>js/config.js</b> belum diisi.</div>' : '') +
       '<div class="kotak-pesan galat" id="galatMasuk" hidden></div>' +
-      '<div class="isian"><label for="email">Email</label><input id="email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" autofocus value="' + esc(o.email || '') + '"></div>' +
+      '<div class="isian"><label for="username">Username</label><input id="username" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="30" autofocus value="' + esc(o.username || '') + '"></div>' +
       '<div class="isian"><label for="sandi">Sandi</label><div style="position:relative"><input id="sandi" type="password" autocomplete="current-password" style="padding-right:52px">' +
       '<button type="button" class="tmb" id="lihatSandi" aria-label="Tampilkan sandi" style="position:absolute;right:6px;top:8px">' + ikon('mata') + '</button></div></div>' +
       '<button class="tombol penuh" type="submit" id="tombolMasuk">Masuk</button>' +
@@ -182,13 +182,13 @@
     $('#lihatSandi').onclick = function () { var s = $('#sandi'); s.type = s.type === 'password' ? 'text' : 'password'; };
     $('#formMasuk').onsubmit = function (e) {
       e.preventDefault();
-      var email = $('#email').value.trim(), sandi = $('#sandi').value, g = $('#galatMasuk'), b = $('#tombolMasuk');
-      if (!email || !sandi) { g.hidden = false; g.textContent = 'Isi email dan sandi.'; return; }
+      var username = $('#username').value.trim().toLowerCase(), sandi = $('#sandi').value, g = $('#galatMasuk'), b = $('#tombolMasuk');
+      if (!username || !sandi) { g.hidden = false; g.textContent = 'Isi username dan sandi.'; return; }
       g.hidden = true; tombolMuat(b, true);
       Data.hapusSemua();
       var tujuan = Router.parse().id, def = Halaman[tujuan] || Halaman.dashboard;
       var muat = def && def.muat ? def.muat({}, {}) : [];
-      QI.T('auth.login', { email: email, sandi: sandi }, { lengkap: true, sesudah: [['auth.boot', {}]].concat(muat) }).then(function (res) {
+      QI.T('auth.login', { username: username, sandi: sandi }, { lengkap: true, sesudah: [['auth.boot', {}]].concat(muat) }).then(function (res) {
         Sesi.simpanToken(res.data.token);
         var boot = res.sesudah && res.sesudah[0];
         if (!boot || !boot.ok) return QI.T('auth.boot', {}).then(function (b) { Sesi.terapkanBoot(b); pasangShell(); });
@@ -212,7 +212,7 @@
       '<button type="button" id="navLainnya">' + ikon('lainnya') + '<span>Lainnya</span></button>';
     $('#root').innerHTML = '<div class="shell"><aside class="sisi"><div class="merek-admin">' + Maskot.svg('senang', 44) + '<div><b>QInduction</b><small>' + esc(b.branding.perusahaan) + '</small></div></div>' +
       '<nav class="menu" aria-label="Menu utama">' + navSisi + '</nav>' +
-      '<div class="pengguna"><div class="nama"><span class="avatar" aria-hidden="true">' + esc(inisial(b.me.nama)) + '</span><div><b>' + esc(b.me.nama) + '</b><small>' + esc(b.me.peranLabel) + ' · ' + esc(b.me.email) + '</small></div></div>' +
+      '<div class="pengguna"><div class="nama"><span class="avatar" aria-hidden="true">' + esc(inisial(b.me.nama)) + '</span><div><b>' + esc(b.me.nama) + '</b><small>' + esc(b.me.peranLabel) + ' · @' + esc(b.me.username || '') + '</small></div></div>' +
       '<div class="baris-tombol"><button class="tombol putih kecil" type="button" data-akun>' + ikon('kunci', 16) + 'Akun</button><button class="tombol putih kecil" type="button" data-tema-ganti aria-label="Ganti tema">' + ikon(document.documentElement.getAttribute('data-tema') === 'gelap' ? 'matahari' : 'bulan', 16) + '</button></div></div></aside>' +
       '<div><header class="bilah-atas">' + Maskot.svg('senang', 34) + '<h1 id="judulAtas"></h1><button class="avatar" type="button" data-akun aria-label="Akun">' + esc(inisial(b.me.nama)) + '</button></header>' +
       '<main class="utama"><div id="isi" aria-live="polite"></div></main></div>' +
@@ -253,17 +253,20 @@
   function keluar() { Sesi.hapus(); location.hash = ''; layarMasuk('Anda sudah keluar.'); }
   function bukaAkun() {
     var b = Sesi.boot;
-    var l = QI.bukaLembar('<h3>Akun saya</h3><dl class="kv"><dt>Nama</dt><dd>' + esc(b.me.nama) + '</dd><dt>Email</dt><dd>' + esc(b.me.email) + '</dd><dt>Peran</dt><dd>' + esc(b.me.peranLabel) + '</dd></dl>' +
+    var l = QI.bukaLembar('<h3>Akun saya</h3><dl class="kv"><dt>Nama</dt><dd>' + esc(b.me.nama) + '</dd><dt>Username</dt><dd>' + esc(b.me.username || '-') + '</dd><dt>Email</dt><dd>' + esc(b.me.email) + '</dd><dt>Peran</dt><dd>' + esc(b.me.peranLabel) + '</dd></dl>' +
+      formUsernameHtml('Ganti username', 'Tautan konfirmasi dikirim ke email Anda (' + b.me.email + '). Username baru berlaku setelah tautan itu dibuka.') +
       '<form class="form-grid" id="formEmail" novalidate><h3 style="font-size:16px">Ganti email</h3><div id="emailTertunda"></div>' +
       '<div class="isian" data-f="email_baru"><label for="eBaru">Email baru</label><input id="eBaru" type="email" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="nama@perusahaan.com">' +
-      '<span class="bantuan">Kami kirim tautan konfirmasi ke email baru. Email login baru berlaku setelah tautan itu dibuka, jadi pastikan emailnya aktif.</span><span class="galat"></span></div>' +
+      '<span class="bantuan">Email dipakai untuk konfirmasi ganti username. Tautan konfirmasi dikirim ke email baru; email baru berlaku setelah tautan itu dibuka.</span><span class="galat"></span></div>' +
       '<div class="aksi"><button class="tombol putih kecil" type="submit" id="tEmail">' + ikon('surat', 16) + 'Kirim tautan konfirmasi</button></div></form>' +
       '<form class="form-grid" id="formSandi" novalidate><h3 style="font-size:16px">Ganti sandi</h3>' +
       '<div class="isian" data-f="lama"><label for="sLama">Sandi lama</label><input id="sLama" type="password" autocomplete="current-password"><span class="galat"></span></div>' +
       '<div class="isian" data-f="sandi"><label for="sBaru">Sandi baru</label><input id="sBaru" type="password" autocomplete="new-password"><span class="bantuan">Minimal 8 karakter, huruf dan angka.</span><span class="galat"></span></div>' +
       '<div class="aksi"><button class="tombol merah kecil" type="button" id="tKeluar">' + ikon('keluar', 16) + 'Keluar</button><button class="tombol kecil" type="submit" id="tSandi">Simpan sandi</button></div></form>', { label: 'Akun' });
     $('#tKeluar', l.el).onclick = function () { l.tutup(); keluar(); };
-    pasangGantiEmail(l.el, null, function () { return QI.T('auth.akun', {}, { diam: true }).then(function (a) { return a.email_tertunda; }); });
+    var akun = QI.T('auth.akun', {}, { diam: true });
+    pasangGantiUsername(l.el, null, function () { return akun.then(function (a) { return a.username_tertunda; }); });
+    pasangGantiEmail(l.el, null, function () { return akun.then(function (a) { return a.email_tertunda; }); });
     $('#formSandi', l.el).onsubmit = function (e) {
       e.preventDefault();
       var tb = $('#tSandi', l.el);
@@ -310,6 +313,59 @@
     if (ambilTertunda) Promise.resolve(ambilTertunda()).then(gambarTertunda).catch(function () { });
   }
 
+  /* ---------- Ganti username (konfirmasi lewat tautan di email admin) ---------- */
+  function formUsernameHtml(judul, bantuan) {
+    return '<form class="form-grid" id="formUsername" novalidate>' + (judul ? '<h3 style="font-size:16px">' + esc(judul) + '</h3>' : '') + '<div id="usernameTertunda"></div>' +
+      '<div class="isian" data-f="username_baru"><label for="uBaru">Username baru</label><input id="uBaru" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="30" placeholder="mis. budi.hse">' +
+      '<span class="bantuan">' + esc(bantuan) + ' Huruf kecil, angka, titik, garis bawah, atau tanda hubung; 3–30 karakter.</span><span class="galat"></span></div>' +
+      '<div class="aksi"><button class="tombol putih kecil" type="submit" id="tUsername">' + ikon('surat', 16) + 'Kirim tautan konfirmasi</button></div></form>';
+  }
+  function pasangGantiUsername(akar, idAdmin, ambilTertunda, setelah) {
+    var kotak = $('#usernameTertunda', akar), form = $('#formUsername', akar);
+    if (!form) return;
+    function gambarTertunda(t, email) {
+      if (!kotak) return;
+      kotak.innerHTML = t ? '<div class="kotak-pesan kuning">Menunggu konfirmasi username baru: <b>' + esc(t.username) + '</b><br><small>Buka tautan yang dikirim ke email' + (email ? ' ' + esc(email) : '') + ' sebelum ' + QI.tglPanjang(new Date(t.sampai).toISOString().slice(0, 10)) + ', ' + new Date(t.sampai).toTimeString().slice(0, 5) + '. Sampai saat itu, username lama tetap dipakai untuk masuk. Belum menerima? Periksa folder spam atau kirim ulang.</small>' +
+        '<div class="baris-aksi" style="margin-top:8px"><button class="tombol putih kecil" type="button" data-gu="ulang">Kirim ulang</button><button class="tombol hantu kecil" type="button" data-gu="batal">Batalkan</button></div></div>' : '';
+      if (t) {
+        $('[data-gu="ulang"]', kotak).onclick = function () { $('#uBaru', akar).value = t.username; kirim(this); };
+        $('[data-gu="batal"]', kotak).onclick = function () {
+          var b = this; tombolMuat(b, true);
+          QI.T('admin.batalGantiUsername', idAdmin ? { id: idAdmin } : {}).then(function () { gambarTertunda(null); QI.toast('Permintaan ganti username dibatalkan', 'sukses'); if (setelah) setelah(); })
+            .catch(function (er) { tombolMuat(b, false); QI.toast(er.message, 'galat'); });
+        };
+      }
+    }
+    function kirim(tombol) {
+      var baru = $('#uBaru', akar).value.trim().toLowerCase(), tb = tombol || $('#tUsername', akar);
+      tandaiGalat(form, {});
+      if (!baru) return tandaiGalat(form, { fields: { username_baru: 'Isi username baru' } });
+      tombolMuat(tb, true);
+      var p = { username_baru: baru, asal: asalPortal() };
+      if (idAdmin) p.id = idAdmin;
+      QI.T('admin.mintaGantiUsername', p).then(function (r) {
+        tombolMuat(tb, false);
+        $('#uBaru', akar).value = '';
+        gambarTertunda({ username: r.username_baru, sampai: r.sampai }, r.email);
+        QI.toast('Tautan konfirmasi dikirim ke ' + r.email, 'sukses', 3500);
+        if (setelah) setelah();
+      }).catch(function (er) { tombolMuat(tb, false); if (!tandaiGalat(form, er)) QI.toast(er.message, 'galat', 4000); });
+    }
+    form.onsubmit = function (e) { e.preventDefault(); kirim(); };
+    if (ambilTertunda) Promise.resolve(ambilTertunda()).then(function (t) { gambarTertunda(t); }).catch(function () { });
+  }
+  /* Tautan dari email: #verifikasi-username=<token> */
+  function verifikasiUsername(t) {
+    $('#root').innerHTML = '<main class="masuk"><div class="masuk-kartu"><div class="kepala">' + Maskot.svg('mikir', 96) + '<h1>Mengonfirmasi username…</h1><p class="sub">Sebentar ya.</p></div></div></main>';
+    QI.T('admin.verifikasiUsername', { t: t }).then(function (r) {
+      var pesan = r.sudah ? 'Username ' + r.username + ' sudah aktif.' : 'Username berhasil diganti menjadi ' + r.username + '.';
+      var idSesi = idDariToken(Sesi.token());
+      if (idSesi && idSesi !== r.id) { QI.toast(pesan, 'sukses', 4000); return mulaiBiasa(); }
+      Sesi.hapus();
+      layarMasuk(pesan + ' Silakan masuk dengan username baru dan sandi yang sama.', { jenis: 'ok', username: r.username });
+    }).catch(function (er) { if (Sesi.token()) { QI.toast(er.message, 'galat', 5000); return mulaiBiasa(); } layarMasuk(er.message, { jenis: 'galat' }); });
+  }
+
   function idDariToken(t) {
     try { var b = String(t || '').split('.')[0].replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '='; return JSON.parse(atob(b)).id || ''; } catch (e) { return ''; }
   }
@@ -322,7 +378,7 @@
       var idSesi = idDariToken(Sesi.token());
       if (idSesi && idSesi !== r.id) { QI.toast(pesan, 'sukses', 4000); return mulaiBiasa(); }
       Sesi.hapus();
-      layarMasuk(pesan + ' Silakan masuk dengan email baru dan sandi yang sama.', { jenis: 'ok', email: r.email });
+      layarMasuk(pesan + ' Username dan sandi Anda tidak berubah.', { jenis: 'ok' });
     }).catch(function (er) { if (Sesi.token()) { QI.toast(er.message, 'galat', 5000); return mulaiBiasa(); } layarMasuk(er.message, { jenis: 'galat' }); });
   }
 
@@ -330,6 +386,8 @@
   function mulai() {
     var ve = /^#verifikasi-email=([\w.-]+)$/.exec(location.hash || '');
     if (ve) { history.replaceState(null, '', location.pathname); return verifikasiEmail(ve[1]); }
+    var vu = /^#verifikasi-username=([\w.-]+)$/.exec(location.hash || '');
+    if (vu) { history.replaceState(null, '', location.pathname); return verifikasiUsername(vu[1]); }
     mulaiBiasa();
   }
   function mulaiBiasa() {
@@ -349,7 +407,7 @@
     QI.Q('auth.boot', {}).then(function (b) { Sesi.terapkanBoot(b); pasangShell(); }).catch(function (er) { if (er.code !== 'AUTH_REQUIRED') layarMasuk(er.message); });
   }
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () { });
-  w.Admin = { Router: Router, Halaman: Halaman, Sesi: Sesi, HST: function () { return HST; }, ikon: ikon, tulis: tulis, tandaiGalat: tandaiGalat, tombolMuat: tombolMuat, salinTeks: salinTeks, Tema: Tema, pasangGantiEmail: pasangGantiEmail };
+  w.Admin = { Router: Router, Halaman: Halaman, Sesi: Sesi, HST: function () { return HST; }, ikon: ikon, tulis: tulis, tandaiGalat: tandaiGalat, tombolMuat: tombolMuat, salinTeks: salinTeks, Tema: Tema, pasangGantiEmail: pasangGantiEmail, pasangGantiUsername: pasangGantiUsername, formUsernameHtml: formUsernameHtml };
   /* admin-halaman.js mendaftarkan halaman lalu memanggil Admin.mulai() */
   w.Admin.mulai = mulai;
 })(window);
