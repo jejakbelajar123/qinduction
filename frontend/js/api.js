@@ -3,7 +3,7 @@
 (function (w) {
   'use strict';
   var CFG = w.CONFIG || {};
-  var VERSI = '1.3.0';
+  var VERSI = '1.4.0';
 
   function debounce(fn, ms) { var t; return function () { var a = arguments, s = this; clearTimeout(t); t = setTimeout(function () { fn.apply(s, a); }, ms); }; }
   function jeda(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }

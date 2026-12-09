@@ -270,7 +270,7 @@
         soal = soal.slice().sort(function (a, b) { return a.urutan - b.urutan || String(a.id).localeCompare(String(b.id)); });
         var kat = kategoriAktif(soal), aktif = soal.filter(function (s) { return s.aktif; }).length;
         ctx.el.innerHTML = kepala('Bank Soal', soal.length + ' soal · ' + aktif + ' aktif · ' + kat.length + ' kategori',
-          '<button class="tombol putih kecil" type="button" data-aksi="kategori">' + ikon('pensil', 16) + 'Kelola kategori</button><button class="tombol putih kecil" type="button" data-aksi="impor">' + ikon('unggah', 16) + 'Impor CSV</button><button class="tombol putih kecil" type="button" data-aksi="ekspor">' + ikon('unduh', 16) + 'Ekspor CSV</button><button class="tombol kecil" type="button" data-aksi="tambah">' + ikon('plus', 16) + 'Tambah soal</button>') +
+          (A.Sesi.superadmin() ? '<button class="tombol putih kecil" type="button" data-aksi="patokan">' + ikon('unduh', 16) + 'Patokan soal</button>' : '') + '<button class="tombol putih kecil" type="button" data-aksi="kategori">' + ikon('pensil', 16) + 'Kelola kategori</button><button class="tombol putih kecil" type="button" data-aksi="impor">' + ikon('unggah', 16) + 'Impor CSV</button><button class="tombol putih kecil" type="button" data-aksi="ekspor">' + ikon('unduh', 16) + 'Ekspor CSV</button><button class="tombol kecil" type="button" data-aksi="tambah">' + ikon('plus', 16) + 'Tambah soal</button>') +
           '<details class="panel"' + (h.bukaKat ? ' open' : '') + ' id="panelKat"><summary style="cursor:pointer;font-weight:800;color:var(--teks-kuat)">Aktif per kategori <span class="ringkas-baris">— centang sekali untuk satu kategori</span></summary><div class="kat-daftar" style="margin-top:12px">' +
           kat.map(function (k) { return '<div class="kat-baris"><div><b>' + esc(k.nama) + '</b><small>' + k.aktif + ' dari ' + k.total + ' aktif</small></div><label class="saklar" aria-label="Aktifkan semua soal ' + esc(k.nama) + '"><input type="checkbox" data-kat-aktif="' + esc(k.nama) + '"' + (k.aktif === k.total ? ' checked' : '') + '><span></span></label></div>'; }).join('') + '</div></details>' +
           '<div class="saring"><input type="search" id="cariSoal" placeholder="Cari pertanyaan atau ID…" value="' + esc(h.cari || '') + '" aria-label="Cari soal">' +
@@ -326,6 +326,7 @@
           if (aksi === 'tambah') return bukaFormSoal(null, soal);
           if (aksi === 'impor') return bukaImpor();
           if (aksi === 'kategori') return bukaKategori();
+          if (aksi === 'patokan') return bukaPatokan();
           if (aksi === 'ekspor') return Ekspor.csv(['id', 'kategori', 'kesulitan', 'pertanyaan', 'opsi_a', 'opsi_b', 'opsi_c', 'opsi_d', 'kunci', 'penjelasan', 'aktif', 'urutan'],
             soal.map(function (s) { return [s.id, s.kategori, s.kesulitan, s.pertanyaan, s.opsi_a, s.opsi_b, s.opsi_c, s.opsi_d, s.kunci, s.penjelasan, s.aktif ? 'TRUE' : 'FALSE', s.urutan]; }), 'bank-soal-k3-' + QI.hariIni() + '.csv');
           var cari = function (id) { return soal.filter(function (s) { return s.id === id; })[0]; };
@@ -355,6 +356,43 @@
     }
   });
   /* ---------- Kelola kategori: tambah, ganti nama, hapus (pindahkan / hapus soalnya) ---------- */
+  /* ---------- Patokan soal (superadmin): kembalikan bank soal yang diubah-ubah admin ---------- */
+  function bukaPatokan() {
+    var l = QI.bukaLembar('<h3>Patokan bank soal</h3><p class="ket">Patokan adalah salinan cadangan bank soal. Bila admin (mis. akun demo) mengubah, menghapus, atau menambah soal dan kategori, Anda bisa mengembalikan semuanya ke patokan kapan saja. Hasil peserta tidak ikut berubah.</p>' +
+      '<div id="isiPatokan"><div class="kerangka" style="height:90px"></div></div>' +
+      '<div class="aksi"><button class="tombol putih kecil" type="button" data-tutup>Tutup</button><button class="tombol putih kecil" type="button" id="pJadikan">Jadikan patokan</button><button class="tombol kecil merah" type="button" id="pPulihkan" disabled>Kembalikan ke patokan</button></div>', { label: 'Patokan bank soal' });
+    function muat() {
+      return QI.Data.ambil('patokan.status', {}, { paksa: true }).then(function (st) {
+        var el = $('#isiPatokan', l.el);
+        if (!el) return;
+        $('#pPulihkan', l.el).disabled = !st.ada || st.sama;
+        if (!st.ada) { el.innerHTML = '<div class="kotak-pesan kuning">Belum ada patokan. Klik <b>Jadikan patokan</b> untuk menyimpan bank soal saat ini sebagai patokan.</div>'; return; }
+        var b = st.beda || {};
+        el.innerHTML = '<dl class="kv"><dt>Patokan dibuat</dt><dd>' + esc(String(st.waktu).replace('T', ' ').slice(0, 16)) + ' oleh ' + esc(st.oleh || '-') + '</dd><dt>Isi patokan</dt><dd>' + st.jumlah + ' soal</dd></dl>' +
+          (st.sama ? '<div class="kotak-pesan ok">' + ikon('cek', 16) + ' Bank soal sama persis dengan patokan.</div>'
+            : '<div class="kotak-pesan kuning"><b>Bank soal berbeda dari patokan:</b> ' + [b.diubah ? b.diubah + ' soal diubah' : '', b.dihapus ? b.dihapus + ' soal dihapus' : '', b.ditambah ? b.ditambah + ' soal baru' : '', st.kategori_beda ? 'daftar kategori berubah' : ''].filter(Boolean).join(', ') + '.</div>');
+      }).catch(function (er) { var el = $('#isiPatokan', l.el); if (el) el.innerHTML = '<div class="kotak-pesan galat">' + esc(er.message) + '</div>'; });
+    }
+    muat();
+    $('#pPulihkan', l.el).onclick = function () {
+      var b = this;
+      QI.konfirmasi({ judul: 'Kembalikan bank soal ke patokan?', pesan: 'Semua perubahan soal dan kategori sejak patokan dibuat akan dibatalkan. Soal yang ditambahkan setelah patokan akan hilang.', ya: 'Kembalikan', bahaya: true }).then(function (ya) {
+        if (!ya) return;
+        A.tombolMuat(b, true);
+        tulis('patokan.pulihkan', {}).then(function (r) { A.tombolMuat(b, false); QI.toast('Bank soal dikembalikan ke patokan (' + r.jumlah + ' soal)', 'sukses', 3500); muat(); })
+          .catch(function (er) { A.tombolMuat(b, false); QI.toast(er.message, 'galat', 5000); });
+      });
+    };
+    $('#pJadikan', l.el).onclick = function () {
+      var b = this;
+      QI.konfirmasi({ judul: 'Jadikan bank soal saat ini sebagai patokan?', pesan: 'Patokan lama diganti. Lakukan ini setelah Anda sendiri selesai menyunting soal, sebelum akun demo dipakai.', ya: 'Jadikan patokan' }).then(function (ya) {
+        if (!ya) return;
+        A.tombolMuat(b, true);
+        tulis('patokan.simpan', {}).then(function (r) { A.tombolMuat(b, false); QI.toast('Patokan disimpan (' + r.jumlah + ' soal)', 'sukses'); muat(); })
+          .catch(function (er) { A.tombolMuat(b, false); QI.toast(er.message, 'galat', 5000); });
+      });
+    };
+  }
   function bukaKategori() {
     var l = QI.bukaLembar('<h3>Kelola kategori</h3><p class="ket">Kategori kosong tetap tersimpan dan bisa dipilih saat menambah soal atau membuat sesi.</p>' +
       '<form class="tambah-kat" id="fKatBaru" novalidate><div class="isian" data-f="nama"><label for="katBaru" class="sr-only">Nama kategori baru</label><input id="katBaru" maxlength="60" placeholder="Nama kategori baru, mis. Ergonomi" autocomplete="off"><span class="galat"></span></div>' +
@@ -927,7 +965,7 @@
     aktifkan_soal: 'Aktifkan soal', nonaktifkan_soal: 'Nonaktifkan soal', urutkan_soal: 'Urutkan soal', impor_soal: 'Impor soal', buat_sesi: 'Buat sesi', ubah_sesi: 'Ubah sesi',
     publikasi_sesi: 'Publikasikan sesi', nonaktifkan_sesi: 'Nonaktifkan sesi', hapus_sesi: 'Hapus sesi', reset_jatah: 'Reset jatah peserta', kirim_ulang_email: 'Kirim ulang email',
     tambah_admin: 'Tambah admin', ubah_admin: 'Ubah admin', reset_sandi_admin: 'Reset sandi admin', migrasi_data: 'Migrasi data',
-    minta_ganti_email: 'Minta ganti email', batal_ganti_email: 'Batal ganti email', ganti_email: 'Email admin diganti', minta_ganti_username: 'Minta ganti username', batal_ganti_username: 'Batal ganti username', ganti_username: 'Username admin diganti', ubah_ai: 'Ubah asisten AI', unggah_gambar: 'Unggah gambar soal'
+    minta_ganti_email: 'Minta ganti email', batal_ganti_email: 'Batal ganti email', ganti_email: 'Email admin diganti', minta_ganti_username: 'Minta ganti username', batal_ganti_username: 'Batal ganti username', ganti_username: 'Username admin diganti', simpan_patokan_soal: 'Simpan patokan soal', pulihkan_patokan_soal: 'Pulihkan bank soal ke patokan', ubah_ai: 'Ubah asisten AI', unggah_gambar: 'Unggah gambar soal'
   };
   function pLog(h) { return rentang(h); }
   Router.daftar('log', {
