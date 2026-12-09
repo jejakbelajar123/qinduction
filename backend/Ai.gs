@@ -14,27 +14,148 @@ var GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/';
 
 function aiStatus_(ctx) {
   var k = prop_('GEMINI_API_KEY'), o = { aktif: !!k, model: prop_('GEMINI_MODEL') || AI.model[0] };
-  if (ctx.user.r === 'superadmin') o.samaran = samarkan_(k);
+  if (ctx.user.r === 'superadmin') {
+    o.samaran = samarkan_(k);
+    try { var c = JSON.parse(prop_('GEMINI_CATATAN') || 'null'); if (c) o.catatan_terakhir = c; } catch (e) { }
+  }
   return o;
 }
+/* Catatan percobaan terakhir disimpan agar tetap terlihat setelah halaman dimuat ulang (tanpa kunci API di dalamnya) */
+function ingatCatatan_(hasil) {
+  if (hasil && hasil.catatan) setProp_('GEMINI_CATATAN', JSON.stringify(Object.assign({ waktu: sekarangIso_(), tersimpan: !!hasil.tersimpan }, hasil.catatan)).slice(0, 8000));
+  else delProp_('GEMINI_CATATAN');
+  return hasil;
+}
 
-/* Simpan / hapus kunci. Kunci diuji dulu ke Gemini (di luar lock) sebelum disimpan. */
-function aiSimpan_(ctx, p) {
-  var k = String(p.kunci_api || '').trim();
-  if (k === '__HAPUS__') {
-    delProp_('GEMINI_API_KEY'); delProp_('GEMINI_MODEL');
-    catatLog_(ctx, 'ubah_ai', 'Gemini', 'kunci dihapus');
-    return { aktif: false };
+/* Bersihkan kunci tempelan: spasi/enter, tanda kutip, awalan "GEMINI_API_KEY=" atau "key=" */
+function bersihkanKunci_(k) {
+  k = String(k || '').replace(/[\s​-‍﻿]+/g, '');
+  k = k.replace(/^(GEMINI_API_KEY|GOOGLE_API_KEY|API_KEY|key)[=:]/i, '').replace(/^["'`]+|["'`,;]+$/g, '');
+  return k;
+}
+
+/* Panggil Gemini. Kunci format lama (AIza…) dan baru (AQ.…) dikirim lewat header x-goog-api-key;
+ * bila ditolak sebagai jenis kredensial, diulang lewat parameter ?key= lalu cara yang berhasil diingat. */
+function mintaGemini_(kunci, jalur, opsi) {
+  opsi = opsi || {};
+  var cara = prop_('GEMINI_CARA') === 'query' ? ['query', 'header'] : ['header', 'query'], r = null;
+  for (var i = 0; i < cara.length; i++) {
+    var url = GEMINI_URL + jalur, param = { method: opsi.method || 'get', muteHttpExceptions: true, headers: {} };
+    if (opsi.payload) { param.contentType = 'application/json'; param.payload = opsi.payload; }
+    if (cara[i] === 'header') param.headers['x-goog-api-key'] = kunci;
+    else url += (url.indexOf('?') < 0 ? '?' : '&') + 'key=' + encodeURIComponent(kunci);
+    try { r = UrlFetchApp.fetch(url, param); }
+    catch (e) { return { code: 0, teks: '', jaringan: String(e.message || e) }; }
+    var code = r.getResponseCode(), teks = r.getContentText();
+    if ((code === 401 || code === 400) && i === 0 && /ACCESS_TOKEN_TYPE_UNSUPPORTED|UNAUTHENTICATED|invalid authentication credentials|Expected OAuth/i.test(teks)) continue;
+    if (code < 400 && cara[i] !== (prop_('GEMINI_CARA') || 'header')) setProp_('GEMINI_CARA', cara[i]);
+    return { code: code, teks: teks };
   }
-  if (!/^[A-Za-z0-9_\-]{20,120}$/.test(k)) throw galat_('VALIDATION', 'Kunci API tidak valid.', { kunci_api: 'Tempel kunci API dari Google AI Studio (biasanya diawali AIza)' });
-  var r = UrlFetchApp.fetch(GEMINI_URL + 'models?pageSize=50', { method: 'get', headers: { 'x-goog-api-key': k }, muteHttpExceptions: true });
-  var code = r.getResponseCode();
-  if (code === 400 || code === 401 || code === 403) throw galat_('VALIDATION', 'Kunci API ditolak Gemini. Periksa lagi kuncinya.', { kunci_api: 'Kunci ditolak Gemini (' + code + ')' });
-  if (code !== 200) throw galat_('VALIDATION', 'Gemini belum bisa dihubungi (HTTP ' + code + '). Coba lagi sebentar.');
-  setProp_('GEMINI_API_KEY', k);
-  delProp_('GEMINI_MODEL');
-  catatLog_(ctx, 'ubah_ai', 'Gemini', 'kunci diganti ' + samarkan_(k));
-  return { aktif: true, samaran: samarkan_(k) };
+  return { code: r ? r.getResponseCode() : 0, teks: r ? r.getContentText() : '' };
+}
+
+/* Terjemahkan jawaban galat Google menjadi catatan yang bisa ditindaklanjuti admin */
+function catatanGemini_(res) {
+  var t = String(res.teks || ''), j = {};
+  try { j = (JSON.parse(t).error) || {}; } catch (e) { }
+  var pesanGoogle = String(j.message || t || res.jaringan || '').slice(0, 300), status = String(j.status || ''), alasan = '';
+  (j.details || []).forEach(function (d) { if (d.reason) alasan = d.reason; });
+  var link = (/(https:\/\/console\.(developers|cloud)\.google\.com\/[^\s"]+)/.exec(t) || [])[1] || '';
+  var c = { judul: '', penyebab: '', langkah: [], detail: (res.code ? 'HTTP ' + res.code + ' ' : '') + [status, alasan].filter(String).join(' / ') + (pesanGoogle ? ' — ' + pesanGoogle : '') };
+  if (!res.code) {
+    c.judul = 'Server Google tidak bisa dihubungi';
+    c.penyebab = 'Koneksi dari Apps Script ke Gemini terputus atau izin "akses internet" skrip belum disetujui.';
+    c.langkah = ['Coba simpan lagi dalam 1 menit.', 'Bila tetap gagal: buka editor Apps Script, jalankan setupAppEnvironment, lalu setujui semua izin.'];
+  } else if (alasan === 'API_KEY_INVALID' || /API key not valid|API_KEY_INVALID/i.test(t)) {
+    c.judul = 'Kunci API tidak dikenali Google';
+    c.penyebab = 'Kunci salah salin (terpotong/ada karakter lebih), sudah dihapus, atau berasal dari proyek lain.';
+    c.langkah = ['Buka aistudio.google.com/apikey, klik ikon salin di samping kunci (jangan blok manual).', 'Tempel lagi di sini lalu Simpan & uji kunci.', 'Bila masih gagal, klik Create API key untuk membuat kunci baru.'];
+  } else if (alasan === 'SERVICE_DISABLED' || /has not been used in project|is disabled/i.test(t)) {
+    c.judul = 'Generative Language API belum aktif di proyek kunci ini';
+    c.penyebab = 'Kunci dibuat di proyek Google Cloud yang belum mengaktifkan Gemini API.';
+    c.langkah = [link ? 'Buka tautan ini lalu klik Aktifkan/Enable: ' + link : 'Buka console.cloud.google.com → APIs & Services → Library → cari "Generative Language API" → Enable.', 'Tunggu 1–3 menit, lalu Simpan & uji kunci lagi.', 'Cara paling mudah: buat kunci baru langsung di aistudio.google.com/apikey (otomatis aktif).'];
+  } else if (/API_KEY_HTTP_REFERRER_BLOCKED|API_KEY_IP_ADDRESS_BLOCKED|API_KEY_SERVICE_BLOCKED|referer|referrer|are blocked/i.test(t + alasan)) {
+    c.judul = 'Kunci API dibatasi sehingga server Apps Script ditolak';
+    c.penyebab = 'Kunci punya pembatasan (Website/HTTP referrer, alamat IP, atau API tertentu). Gemini dipanggil dari server Google Apps Script, bukan dari situs Anda.';
+    c.langkah = ['Buka console.cloud.google.com → APIs & Services → Credentials → klik kunci tersebut.', 'Application restrictions: pilih None. API restrictions: izinkan "Generative Language API".', 'Simpan, tunggu ±5 menit, lalu uji lagi.'];
+  } else if (/ACCESS_TOKEN_TYPE_UNSUPPORTED|UNAUTHENTICATED|invalid authentication credentials/i.test(t) || res.code === 401) {
+    c.judul = 'Jenis kunci ditolak Gemini';
+    c.penyebab = 'Kunci format baru (AQ.…) kadang belum diterima untuk proyek/akun tertentu.';
+    c.langkah = ['Buat kunci baru di aistudio.google.com/apikey lalu coba lagi.', 'Atau buat kunci klasik (AIza…): console.cloud.google.com → APIs & Services → Credentials → Create credentials → API key, lalu batasi ke "Generative Language API".'];
+  } else if (/location is not supported|FAILED_PRECONDITION/i.test(t)) {
+    c.judul = 'Gemini menolak lokasi server';
+    c.penyebab = 'Google menolak permintaan dari lokasi/akun ini (' + pesanGoogle.slice(0, 120) + ').';
+    c.langkah = ['Pastikan akun Google AI Studio aktif dan sudah menyetujui ketentuan penggunaan di aistudio.google.com.', 'Coba lagi beberapa saat kemudian.'];
+  } else if (res.code === 429) {
+    c.judul = 'Kuota gratis Gemini sedang habis';
+    c.penyebab = 'Terlalu banyak permintaan dalam waktu singkat atau kuota harian habis.';
+    c.langkah = ['Kunci kemungkinan sudah benar; coba lagi beberapa menit lagi atau besok.', 'Cek kuota di aistudio.google.com → Usage.'];
+  } else if (res.code === 403 || res.code === 404) {
+    c.judul = 'Kunci tidak punya akses ke model Gemini';
+    c.penyebab = 'Proyek kunci ini belum mendapat akses model yang tersedia, atau izin ditolak.';
+    c.langkah = ['Buat kunci baru di aistudio.google.com/apikey (pilih proyek bawaan).', 'Lalu Simpan & uji kunci lagi.'];
+  } else {
+    c.judul = 'Gemini sedang bermasalah';
+    c.penyebab = 'Server Google membalas galat ' + res.code + '.';
+    c.langkah = ['Coba lagi dalam beberapa menit.'];
+  }
+  return c;
+}
+
+/* Simpan / hapus kunci. Kunci diuji dengan permintaan nyata ke Gemini (di luar lock).
+ * Gagal tidak melempar galat: balasan membawa catatan penyebab & langkah perbaikan untuk ditampilkan di layar. */
+function aiSimpan_(ctx, p) { return ingatCatatan_(aiSimpanInti_(ctx, p)); }
+function aiSimpanInti_(ctx, p) {
+  if (String(p.kunci_api || '').trim() === '__HAPUS__') {
+    delProp_('GEMINI_API_KEY'); delProp_('GEMINI_MODEL'); delProp_('GEMINI_CARA'); delProp_('GEMINI_CATATAN');
+    catatLog_(ctx, 'ubah_ai', 'Gemini', 'kunci dihapus');
+    return { aktif: false, tersimpan: true };
+  }
+  var k = bersihkanKunci_(p.kunci_api);
+  if (!k) throw galat_('VALIDATION', 'Kunci API belum diisi.', { kunci_api: 'Tempel kunci API dari Google AI Studio' });
+  if (k.length < 20 || k.length > 400 || !/^[A-Za-z0-9._~+\/=\-]+$/.test(k)) {
+    return { tersimpan: false, catatan: {
+      judul: 'Teks yang ditempel bukan kunci API', penyebab: 'Kunci Gemini berupa satu baris tanpa spasi, diawali "AIza" (format lama) atau "AQ." (format baru). Yang ditempel ' + k.length + ' karakter' + (/[^A-Za-z0-9._~+\/=\-]/.test(k) ? ' dan memuat karakter yang tidak dikenal' : '') + '.',
+      langkah: ['Buka aistudio.google.com/apikey.', 'Klik ikon salin di samping kunci, lalu tempel di sini.'], detail: ''
+    } };
+  }
+  /* Uji 1: daftar model (kunci dikenal?) */
+  var r = mintaGemini_(k, 'models?pageSize=100');
+  if (r.code !== 200) return { tersimpan: false, catatan: catatanGemini_(r) };
+  /* Uji 2: permintaan nyata kecil → memastikan ada model yang bisa dipakai, lalu model itu diingat */
+  var tersedia = [];
+  try { tersedia = (JSON.parse(r.teks).models || []).map(function (m) { return String(m.name || '').replace(/^models\//, ''); }); } catch (e) { }
+  var calon = AI.model.concat(pilihModelFlash_(r.teks)).filter(function (m, i, a) { return m && a.indexOf(m) === i; }), pakai = '', galatTerakhir = null;
+  for (var i = 0; i < calon.length && i < 5; i++) {
+    var g = mintaGemini_(k, 'models/' + encodeURIComponent(calon[i]) + ':generateContent', {
+      method: 'post', payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Balas satu kata: OK' }] }] })
+    });
+    if (g.code === 200) { pakai = calon[i]; break; }
+    galatTerakhir = g;
+    if (g.code === 429) break;
+  }
+  if (!pakai && galatTerakhir && galatTerakhir.code !== 429) return { tersimpan: false, catatan: catatanGemini_(galatTerakhir) };
+  var simpan = function () {
+    setProp_('GEMINI_API_KEY', k);
+    if (pakai) setProp_('GEMINI_MODEL', pakai); else delProp_('GEMINI_MODEL');
+    catatLog_(ctx, 'ubah_ai', 'Gemini', 'kunci diganti ' + samarkan_(k) + (pakai ? ' · model ' + pakai : ' · belum diuji (kuota)'));
+  };
+  simpan();
+  var hasil = { aktif: true, tersimpan: true, samaran: samarkan_(k), model: pakai || '' , jumlah_model: tersedia.length };
+  if (!pakai) hasil.catatan = catatanGemini_(galatTerakhir); // tersimpan, tetapi kuota habis saat diuji
+  return hasil;
+}
+
+/* Model "flash" teks yang mendukung generateContent dari daftar models (cadangan bila nama model berubah) */
+function pilihModelFlash_(teksDaftar) {
+  try {
+    var ms = (JSON.parse(teksDaftar).models || []).filter(function (m) {
+      var n = String(m.name || '').replace(/^models\//, '');
+      return /flash/.test(n) && !/(image|tts|audio|live|embedding|vision|exp|robotics|preview)/.test(n) && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0;
+    }).map(function (m) { return String(m.name).replace(/^models\//, ''); });
+    ms.sort(function (a, b) { return (/lite/.test(b) ? 1 : 0) - (/lite/.test(a) ? 1 : 0) || b.localeCompare(a, 'en', { numeric: true }); });
+    return ms.slice(0, 3);
+  } catch (e) { return []; }
 }
 
 function soalOpsiAI_(ctx, p) {
@@ -104,42 +225,27 @@ function panggilGemini_(kunci, tanya, benar, kat, kes, hindari, idGambar) {
   }
   var badan = JSON.stringify({ contents: [{ role: 'user', parts: parts }], generationConfig: { responseMimeType: 'application/json' } });
   var daftar = [prop_('GEMINI_MODEL')].concat(AI.model).filter(function (m, i, a) { return m && a.indexOf(m) === i; });
-  var terakhir = null;
-  for (var i = 0; i < daftar.length + 1; i++) {
-    var model = i < daftar.length ? daftar[i] : modelFlashTersedia_(kunci, daftar);
-    if (!model) break;
-    var r = UrlFetchApp.fetch(GEMINI_URL + 'models/' + encodeURIComponent(model) + ':generateContent', {
-      method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': kunci }, payload: badan, muteHttpExceptions: true
-    });
-    var code = r.getResponseCode();
-    if (code === 404) { terakhir = galatAi_('Model ' + model + ' tidak tersedia'); continue; }
-    if (code === 400 || code === 401 || code === 403) {
-      var e = galatAi_('HTTP ' + code + ' ' + r.getContentText().slice(0, 200));
-      e.pesanUntukAdmin = /API key|API_KEY|permission|PERMISSION/i.test(r.getContentText()) ? 'Kunci API Gemini ditolak. Superadmin perlu memperbarui kunci di Pengaturan. Pilihan diambil dari bank soal.' : 'Gemini menolak permintaan ini. Pilihan diambil dari bank soal.';
-      throw e;
+  var terakhir = null, sudahDaftar = false;
+  for (var i = 0; i < daftar.length && i < 6; i++) {
+    var r = mintaGemini_(kunci, 'models/' + encodeURIComponent(daftar[i]) + ':generateContent', { method: 'post', payload: badan });
+    if (r.code === 200) {
+      if (daftar[i] !== prop_('GEMINI_MODEL')) setProp_('GEMINI_MODEL', daftar[i]);
+      return bacaJawabanGemini_(r.teks);
     }
-    if (code === 429) { var q = galatAi_('kuota'); q.pesanUntukAdmin = 'Kuota gratis Gemini sedang habis. Pilihan diambil dari bank soal; coba AI lagi nanti.'; throw q; }
-    if (code !== 200) { terakhir = galatAi_('HTTP ' + code); continue; }
-    if (model !== prop_('GEMINI_MODEL')) setProp_('GEMINI_MODEL', model);
-    return bacaJawabanGemini_(r.getContentText());
+    terakhir = r;
+    var modelBermasalah = r.code === 404 || (r.code === 403 && !/API_KEY|SERVICE_DISABLED|referer|referrer/i.test(r.teks)) || r.code >= 500;
+    if (!modelBermasalah) break;
+    if (!sudahDaftar && i === daftar.length - 1) {
+      sudahDaftar = true;
+      var dl = mintaGemini_(kunci, 'models?pageSize=100');
+      if (dl.code === 200) pilihModelFlash_(dl.teks).forEach(function (m) { if (daftar.indexOf(m) < 0) daftar.push(m); });
+    }
   }
-  throw terakhir || galatAi_('Tidak ada model Gemini yang bisa dipakai');
+  var c = catatanGemini_(terakhir || { code: 0 }), e = galatAi_(c.judul + ': ' + c.detail);
+  e.pesanUntukAdmin = c.judul + '. ' + (c.langkah[0] || '') + ' Pilihan diambil dari bank soal.';
+  throw e;
 }
 function galatAi_(m) { var e = new Error(m); e.code = 'AI'; return e; }
-
-/* Cadangan bila nama model berubah: pilih model "flash" teks yang mendukung generateContent */
-function modelFlashTersedia_(kunci, sudah) {
-  try {
-    var r = UrlFetchApp.fetch(GEMINI_URL + 'models?pageSize=100', { method: 'get', headers: { 'x-goog-api-key': kunci }, muteHttpExceptions: true });
-    if (r.getResponseCode() !== 200) return '';
-    var ms = (JSON.parse(r.getContentText()).models || []).filter(function (m) {
-      var n = String(m.name || '').replace(/^models\//, '');
-      return /flash/.test(n) && !/(image|tts|audio|live|embedding|vision|exp|robotics)/.test(n) && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0 && sudah.indexOf(n) < 0;
-    }).map(function (m) { return String(m.name).replace(/^models\//, ''); });
-    ms.sort(function (a, b) { return (/lite/.test(b) ? 1 : 0) - (/lite/.test(a) ? 1 : 0) || b.localeCompare(a); });
-    return ms[0] || '';
-  } catch (e) { return ''; }
-}
 
 function bacaJawabanGemini_(teks) {
   var d = JSON.parse(teks), c = (d.candidates || [])[0];

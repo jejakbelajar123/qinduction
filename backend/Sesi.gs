@@ -20,12 +20,12 @@ function poolSoal_(sesi) {
 }
 
 function sesiList_() {
-  var jatah = DB.all('Jatah'), hitung = {};
-  jatah.forEach(function (j) {
-    var h = hitung[j.id_sesi] = hitung[j.id_sesi] || { peserta: 0, percobaan: 0 };
-    h.peserta++;
-  });
+  var hitung = {}, orang = {};
   var hasil = DB.all('Hasil'), lulus = {};
+  hasil.forEach(function (r) {
+    var o = orang[r.id_sesi] = orang[r.id_sesi] || {};
+    if (!o[r.id_peserta]) { o[r.id_peserta] = 1; (hitung[r.id_sesi] = hitung[r.id_sesi] || { peserta: 0, percobaan: 0 }).peserta++; }
+  });
   hasil.forEach(function (r) {
     if (r.status !== 'Selesai') return;
     var h = hitung[r.id_sesi] = hitung[r.id_sesi] || { peserta: 0, percobaan: 0 };
@@ -109,7 +109,7 @@ function sesiNonaktif_(ctx, p) {
 function sesiHapus_(ctx, p) {
   var s = DB.get('SesiKuis', p.id);
   if (!s) throw galat_('NOT_FOUND', 'Sesi tidak ditemukan.');
-  var dipakai = DB.all('Jatah').some(function (j) { return j.id_sesi === s.id; });
+  var dipakai = DB.all('Hasil').some(function (h) { return h.id_sesi === s.id; });
   if (dipakai) throw galat_('VALIDATION', 'Sesi sudah dikerjakan peserta sehingga tidak bisa dihapus. Nonaktifkan saja.');
   DB.remove('SesiKuis', [s.id]);
   catatLog_(ctx, 'hapus_sesi', s.id, s.nama_sesi);

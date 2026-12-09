@@ -3,7 +3,7 @@
  * hanya ada di Script Properties (lihat Keamanan.gs & Setup.gs). */
 
 var APP_NAMA = 'QInduction';
-var APP_VERSION = '1.1.0';
+var APP_VERSION = '1.2.0';
 
 /* Mode tabel:
  *  - 'memori' : seluruh tab dimuat ke memori + cache berversi (cepat dibaca, untuk tabel kecil-sedang)
@@ -29,13 +29,13 @@ var TAB = {
   },
   Jatah: {
     mode: 'memori',
-    kolom: ['id', 'id_peserta', 'id_sesi', 'terpakai', 'hasil_aktif', 'direset_pada', 'direset_oleh', 'lulus_pada', 'id_hasil_lulus'],
+    kolom: ['id', 'id_peserta', 'id_sesi', 'terpakai', 'hasil_aktif', 'direset_pada', 'direset_oleh', 'lulus_pada', 'id_hasil_lulus', 'direset_ms'],
     teks: ['id', 'id_peserta', 'id_sesi', 'hasil_aktif', 'direset_pada', 'lulus_pada', 'id_hasil_lulus']
   },
   Hasil: {
     mode: 'log',
-    kolom: ['id', 'id_peserta', 'id_sesi', 'percobaan_ke', 'status', 'tanggal_mengerjakan', 'jam_mulai', 'jam_selesai', 'durasi_detik', 'jumlah_soal', 'benar', 'skor', 'nilai_lulus', 'lulus', 'nama', 'posisi', 'status_email', 'mulai_ms', 'batas_ms', 'soal_ids', 'salah_ids'],
-    teks: ['id', 'id_peserta', 'id_sesi', 'tanggal_mengerjakan', 'jam_mulai', 'jam_selesai', 'mulai_ms', 'batas_ms', 'soal_ids', 'salah_ids']
+    kolom: ['id', 'id_peserta', 'id_sesi', 'percobaan_ke', 'status', 'tanggal_mengerjakan', 'jam_mulai', 'jam_selesai', 'durasi_detik', 'jumlah_soal', 'benar', 'skor', 'nilai_lulus', 'lulus', 'nama', 'posisi', 'status_email', 'mulai_ms', 'batas_ms', 'soal_ids', 'salah_ids', 'email', 'nik', 'tempat_lahir', 'tanggal_lahir'],
+    teks: ['id', 'id_peserta', 'id_sesi', 'tanggal_mengerjakan', 'jam_mulai', 'jam_selesai', 'mulai_ms', 'batas_ms', 'soal_ids', 'salah_ids', 'email', 'nik', 'tanggal_lahir']
   },
   HasilDetail: { mode: 'log', kolom: ['id', 'soal_json', 'jawaban_json'], teks: ['id', 'soal_json', 'jawaban_json'] },
   StatSoal: { mode: 'memori', kolom: ['id', 'id_sesi', 'id_soal', 'dijawab', 'salah'], teks: ['id', 'id_sesi', 'id_soal'] },

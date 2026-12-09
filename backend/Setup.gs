@@ -27,6 +27,8 @@ function setupAppEnvironment() {
     Logger.log('🗂️ Tab: ' + lap.join(' · '));
     var rapi = rapikanDataV11_();
     if (rapi) Logger.log('🧹 Data lama disesuaikan v1.1: ' + rapi);
+    var rapi12 = rapikanDataV12_();
+    if (rapi12) Logger.log('🧹 Data lama disesuaikan v1.2: ' + rapi12);
 
     /* 3. Secret sesi (tidak ditimpa bila sudah ada) */
     secret_();
@@ -95,6 +97,7 @@ function pasangPemicu() {
 }
 function pemicuBerkala() {
   try { pulihkanAntrean_(); prosesAntrean_(20); } catch (e) { console.error('antrean: ' + e.message); }
+  try { sinkronPeserta_(); } catch (e) { console.error('peserta: ' + e.message); }
   try { hangatkan_('tick'); } catch (e) { console.error('hangatkan: ' + e.message); }
 }
 
@@ -105,7 +108,7 @@ function hangatkan_(lingkup) {
   c.put(flag, '1', lingkup === 'tick' ? 240 : 60);
   var tab = ['Konfigurasi', 'SesiKuis', 'Soal'];
   if (lingkup !== 'kuis') tab = tab.concat(['Admin', 'Jatah', 'Peserta', 'Hasil']);
-  else tab = tab.concat(['Jatah', 'Peserta']);
+  else tab = tab.concat(['Jatah']);
   tab.forEach(function (t) { try { muatTabel_(t); } catch (e) { } });
   return 'ok';
 }
@@ -143,4 +146,56 @@ function rapikanDataV11_() {
   if (nHasil || nJatah) flush_();
   _DB = {};
   return nHasil || nJatah ? nHasil + ' hasil, ' + nJatah + ' kunci lulus' : '';
+}
+
+/* v1.2: salin identitas peserta (email, NIK, dll.) ke baris Hasil lama — kuis kini membaca riwayat dari tab Hasil saja */
+function rapikanDataV12_() {
+  bersihkanCache();
+  _DB = {}; _PEND = {};
+  var n = 0;
+  DB.all('Hasil').forEach(function (h) {
+    if (h.email) return;
+    var ps = DB.get('Peserta', h.id_peserta);
+    if (!ps || !ps.email) return;
+    DB.update('Hasil', h.id, { email: String(ps.email).toLowerCase(), nik: ps.nik, tempat_lahir: ps.tempat_lahir, tanggal_lahir: ps.tanggal_lahir });
+    n++;
+  });
+  if (n) flush_();
+  _DB = {};
+  return n ? n + ' hasil' : '';
+}
+
+/* Tab Peserta diringkas dari tab Hasil (dipanggil pemicu tiap 5 menit, di luar jalur kuis) */
+function sinkronPeserta_() {
+  return kunci_(function () {
+    var m = {};
+    DB.all('Hasil').forEach(function (h) {
+      var x = m[h.id_peserta] = m[h.id_peserta] || { n: 0, terbaik: null, akhir: null, identitas: null };
+      x.n++;
+      if (h.status === 'Selesai') {
+        x.terbaik = Math.max(x.terbaik === null ? 0 : x.terbaik, angka_(h.skor, 0));
+        if (!x.akhir || waktuHasil_(h) > waktuHasil_(x.akhir)) x.akhir = h;
+      }
+      if (h.email && (!x.identitas || waktuHasil_(h) > waktuHasil_(x.identitas))) x.identitas = h;
+    });
+    var ubah = 0, sisip = [];
+    Object.keys(m).forEach(function (pid) {
+      var x = m[pid], ps = DB.get('Peserta', pid), id = x.identitas;
+      var data = { jumlah_percobaan: x.n, skor_terbaik: x.terbaik === null ? '' : x.terbaik, status_terakhir: x.akhir ? (bool_(x.akhir.lulus) ? 'Lulus' : 'Belum Lulus') : '' };
+      if (id) {
+        data.nama = id.nama; data.email = id.email; data.posisi = id.posisi; data.nik = id.nik;
+        data.tempat_lahir = id.tempat_lahir; data.tanggal_lahir = id.tanggal_lahir;
+        data.persetujuan_data = fmt_(new Date(waktuHasil_(id)), "yyyy-MM-dd'T'HH:mm:ss");
+      }
+      if (ps) {
+        var beda = Object.keys(data).some(function (k) { return String(ps[k]) !== String(data[k]); });
+        if (beda) { data.diubah_pada = sekarangIso_(); DB.update('Peserta', pid, data); ubah++; }
+      } else if (id) {
+        data.id = pid; data.dibuat_pada = data.persetujuan_data; data.diubah_pada = sekarangIso_();
+        sisip.push(data);
+      }
+    });
+    if (sisip.length) DB.insert('Peserta', sisip);
+    return { diubah: ubah, baru: sisip.length };
+  }, 5000);
 }

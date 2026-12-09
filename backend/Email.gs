@@ -2,16 +2,24 @@
  * dipicu oleh klien (email.kuras, diam) setelah kuis selesai dan oleh pemicu berkala (pemicuBerkala). */
 
 function aksiEmail_() {
-  return { 'email.kuras': { publik: true, tulis: true, kunciSendiri: true, fn: function () { return prosesAntrean_(5); } } };
+  return { 'email.kuras': { publik: true, tulis: true, kunciSendiri: true, fn: kurasDariKlien_ } };
+}
+/* Banyak peserta selesai bersamaan → cukup satu yang memproses antrean; sisanya langsung pulang (tidak antre lock) */
+function kurasDariKlien_() {
+  var c = CacheService.getScriptCache();
+  if (c.get('kuras_jalan')) return { dikirim: 0, lewati: true };
+  c.put('kuras_jalan', '1', 20);
+  try { return prosesAntrean_(10, 1500); }
+  catch (e) { if (e.code === 'SERVER_BUSY') return { dikirim: 0, lewati: true }; throw e; }
 }
 
 /* 1) klaim baris 'Antri' di dalam lock → 2) kirim di luar lock → 3) catat status di dalam lock */
-function prosesAntrean_(maks) {
+function prosesAntrean_(maks, tungguMs) {
   var klaim = kunci_(function () {
     var baris = LT.cari('AntreanEmail', 'status', 'Antri', maks || 5), stempel = sekarangIso_();
     baris.forEach(function (b) { b.status = 'Diproses'; b.diproses_pada = stempel; LT.ubah('AntreanEmail', b); });
     return baris;
-  });
+  }, tungguMs);
   if (!klaim.length) return { dikirim: 0 };
   var sisaKuota = MailApp.getRemainingDailyQuota(), hasil = [];
   klaim.forEach(function (b) {
@@ -63,7 +71,7 @@ function durasiTeks_(det) {
 function susunEmail_(idHasil) {
   var h = LT.ambil('Hasil', idHasil);
   if (!h || h.status !== 'Selesai') return null;
-  var k = konfig_(), ps = DB.get('Peserta', h.id_peserta) || {}, sesi = DB.get('SesiKuis', h.id_sesi) || {};
+  var k = konfig_(), ps = identitas_(h), sesi = DB.get('SesiKuis', h.id_sesi) || {};
   var det = LT.ambil('HasilDetail', h.id) || {}, snap = JSON.parse(det.soal_json || '[]'), jawab = JSON.parse(det.jawaban_json || '{}');
   var bahas = pembahasan_(snap, jawab), salah = bahas.filter(function (x) { return !x.benar; }), lulus = bool_(h.lulus);
   var warna = lulus ? '#58CC02' : '#FF4B4B', e = escHtml_;

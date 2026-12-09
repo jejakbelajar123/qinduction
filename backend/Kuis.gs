@@ -4,8 +4,9 @@
 function aksiKuis_() {
   return {
     'kuis.info': { publik: true, fn: kuisInfo_ },
-    'kuis.mulai': { publik: true, tulis: true, fn: kuisMulai_ },
-    'kuis.kirim': { publik: true, tulis: true, fn: kuisKirim_ }
+    /* Jalur cepat: tanpa lock skrip (lihat Db.gs → tambahLangsung_), aman untuk ratusan peserta bersamaan */
+    'kuis.mulai': { publik: true, tulis: true, kunciSendiri: true, fn: kuisMulai_ },
+    'kuis.kirim': { publik: true, tulis: true, kunciSendiri: true, fn: kuisKirim_ }
   };
 }
 
@@ -88,77 +89,81 @@ function soalUntukPeserta_(snap) {
   });
 }
 
-/* Peserta (email ATAU NIK yang sama) yang sudah lulus di sesi ini tidak boleh mengerjakan lagi.
- * Kunci dibuka bila admin me-reset jatah peserta tersebut. */
-function cekSudahLulus_(sesi, d) {
-  var ketemu = null;
-  DB.all('Jatah').some(function (j) {
-    if (j.id_sesi !== sesi.id || !j.lulus_pada) return false;
-    var ps = DB.get('Peserta', j.id_peserta);
-    if (ps && (String(ps.email).toLowerCase() === d.email || String(ps.nik) === d.nik)) { ketemu = j; return true; }
-    return false;
+/* Waktu reset jatah (ms) per peserta per sesi; percobaan sebelum reset tidak dihitung */
+function waktuReset_(pid, idSesi) {
+  var j = DB.get('Jatah', pid + '_' + idSesi);
+  return resetMs_(j);
+}
+/* Waktu reset jatah (ms). direset_ms dipakai agar percobaan di detik yang sama dengan reset tidak ikut terhitung. */
+function resetMs_(j) { return !j ? 0 : angka_(j.direset_ms, 0) || (j.direset_pada ? msDariIso_(j.direset_pada) + 999 : 0); }
+/* Semua percobaan di sesi ini milik orang yang sama (email ATAU NIK sama), yang dihitung sejak reset terakhir */
+function riwayatOrang_(sesi, d) {
+  var lihat = {}, hasil = [];
+  LT.cari('Hasil', 'email', d.email, 40).concat(LT.cari('Hasil', 'nik', d.nik, 40)).forEach(function (h) {
+    if (h.id_sesi !== sesi.id || lihat[h.id + '@' + h.__baris]) return;
+    lihat[h.id + '@' + h.__baris] = 1;
+    if (angka_(h.mulai_ms, 0) >= waktuReset_(h.id_peserta, sesi.id)) hasil.push(h);
   });
-  if (!ketemu) return;
-  var h = ketemu.id_hasil_lulus ? LT.ambil('Hasil', ketemu.id_hasil_lulus) : null;
-  var tgl = h ? h.tanggal_mengerjakan : String(ketemu.lulus_pada).slice(0, 10);
-  throw galat_('SUDAH_LULUS', 'Kamu sudah lulus kuis ini pada ' + tanggalIndo_(tgl) + (h ? ' dengan skor ' + h.skor : '') + '. Tidak perlu mengerjakan lagi.', { tanggal: tgl, skor: h ? angka_(h.skor, 0) : null });
+  return hasil.sort(function (a, b) { return angka_(b.mulai_ms, 0) - angka_(a.mulai_ms, 0); });
 }
 
+function lanjutkan_(h, d, sesi, maks) {
+  var det = LT.ambil('HasilDetail', h.id), snap = det ? JSON.parse(det.soal_json || '[]') : [];
+  return {
+    id_hasil: h.id, kunci: kunciPercobaan_(h.id), dilanjutkan: true, soal: soalUntukPeserta_(snap),
+    batas_ms: angka_(h.batas_ms, 0), server_ms: Date.now(), percobaan_ke: angka_(h.percobaan_ke, 1), maks_percobaan: maks,
+    nama: d.nama, nama_sesi: sesi.nama_sesi
+  };
+}
+
+/* Mulai kuis — TANPA lock: membaca riwayat lewat TextFinder, lalu menambah 2 baris (appendRow).
+ * Idempoten: klien mengirim id_klien yang sama saat mengulang karena server ramai, sehingga tidak ada percobaan ganda. */
 function kuisMulai_(ctx, p) {
   var sesi = sesiDariToken_(p.sesi), k = konfig_();
   if (sesi.status !== 'Aktif') throw galat_('SESI_NONAKTIF', 'Sesi kuis ini sudah tidak aktif.');
-  var d = normalIdentitas_(p.identitas), now = new Date(), nowIso = sekarangIso_();
+  var d = normalIdentitas_(p.identitas), now = new Date(), maks = angka_(k.maks_percobaan, 3);
   var pid = 'P' + hashPendek_(d.nik + '|' + d.email).replace(/[-_]/g, 'x').slice(0, 12);
-  cekSudahLulus_(sesi, d);
-  var ps = DB.get('Peserta', pid);
-  var dataPeserta = {
-    nama: d.nama, email: d.email, posisi: d.posisi, nik: d.nik, tempat_lahir: d.tempat_lahir,
-    tanggal_lahir: d.tanggal_lahir, persetujuan_data: nowIso, diubah_pada: nowIso
-  };
-  if (ps) DB.update('Peserta', pid, dataPeserta);
-  else {
-    dataPeserta.id = pid; dataPeserta.jumlah_percobaan = 0; dataPeserta.skor_terbaik = '';
-    dataPeserta.status_terakhir = ''; dataPeserta.dibuat_pada = nowIso;
-    DB.insert('Peserta', [dataPeserta]);
-    ps = dataPeserta;
-  }
-  var jid = pid + '_' + sesi.id, jt = DB.get('Jatah', jid), maks = angka_(k.maks_percobaan, 3);
+  var idKlien = teks_(p.id_klien, 64);
+  var idHasil = idKlien ? 'H' + hashPendek_(idKlien + '|' + pid).replace(/[-_]/g, 'X').toUpperCase().slice(0, 16) : 'H' + uuid_().toUpperCase();
 
-  /* Lanjutkan percobaan yang masih berlangsung (mis. HP tertutup / pindah perangkat) */
-  if (jt && jt.hasil_aktif) {
-    var lama = LT.ambil('Hasil', jt.hasil_aktif);
-    var batasLama = lama ? angka_(lama.batas_ms, 0) : 0;
-    if (lama && lama.status === 'Berlangsung' && (!batasLama || Date.now() < batasLama)) {
-      var det = LT.ambil('HasilDetail', lama.id), snapLama = det ? JSON.parse(det.soal_json || '[]') : [];
-      return {
-        id_hasil: lama.id, kunci: kunciPercobaan_(lama.id), dilanjutkan: true, soal: soalUntukPeserta_(snapLama),
-        batas_ms: batasLama, server_ms: Date.now(), percobaan_ke: angka_(lama.percobaan_ke, 1), maks_percobaan: maks,
-        nama: d.nama, nama_sesi: sesi.nama_sesi
-      };
-    }
-    if (lama && lama.status === 'Berlangsung') {
-      lama.status = 'Kedaluwarsa';
-      LT.ubah('Hasil', lama);
-    }
+  var c = CacheService.getScriptCache();
+  if (idKlien && c.get('mulai_' + idHasil)) Utilities.sleep(1500); // permintaan kembar sedang ditulis: tunggu lalu baca ulang
+  var riwayat = riwayatOrang_(sesi, d);
+
+  /* Sudah lulus (email atau NIK yang sama) → tidak boleh mengerjakan lagi */
+  var lulus = riwayat.filter(function (h) { return h.status === 'Selesai' && bool_(h.lulus); })[0];
+  if (lulus) {
+    throw galat_('SUDAH_LULUS', 'Kamu sudah lulus kuis ini pada ' + tanggalIndo_(lulus.tanggal_mengerjakan) + ' dengan skor ' + lulus.skor + '. Tidak perlu mengerjakan lagi.', { tanggal: lulus.tanggal_mengerjakan, skor: angka_(lulus.skor, 0) });
   }
-  var terpakai = jt ? angka_(jt.terpakai, 0) : 0;
-  if (terpakai >= maks) {
-    throw galat_('JATAH_HABIS', 'Jatah percobaan Anda untuk sesi ini sudah habis (' + maks + 'x). Hubungi admin bila perlu mengulang.');
-  }
+  var milik = riwayat.filter(function (h) { return h.id_peserta === pid; });
+  /* Permintaan ulang dari klien yang sama, atau percobaan yang masih berjalan → lanjutkan */
+  var sama = milik.filter(function (h) { return h.id === idHasil && h.status === 'Berlangsung'; })[0];
+  if (sama) return lanjutkan_(sama, d, sesi, maks);
+  var jalan = null;
+  milik.forEach(function (h) {
+    if (h.status !== 'Berlangsung') return;
+    var b = angka_(h.batas_ms, 0);
+    if (!b || Date.now() < b) { if (!jalan) jalan = h; }
+    else { h.status = 'Kedaluwarsa'; ubahLangsung_('Hasil', h); }
+  });
+  if (jalan) return lanjutkan_(jalan, d, sesi, maks);
+  if (milik.some(function (h) { return h.id === idHasil; })) idHasil = 'H' + uuid_().toUpperCase();
+
+  var terpakai = milik.length;
+  if (terpakai >= maks) throw galat_('JATAH_HABIS', 'Jatah percobaan Anda untuk sesi ini sudah habis (' + maks + 'x). Hubungi admin bila perlu mengulang.');
   var snap = buatSnapshot_(sesi, k);
   if (!snap.length) throw galat_('VALIDATION', 'Belum ada soal aktif untuk sesi ini. Hubungi admin.');
-  var idHasil = 'H' + uuid_().toUpperCase(), menit = angka_(sesi.batas_waktu_menit, 0);
-  var batas = menit > 0 ? now.getTime() + menit * 60000 : 0;
-  LT.tambah('Hasil', {
+  var menit = angka_(sesi.batas_waktu_menit, 0), batas = menit > 0 ? now.getTime() + menit * 60000 : 0;
+  c.put('mulai_' + idHasil, '1', 30);
+  tambahLangsung_('HasilDetail', { id: idHasil, soal_json: JSON.stringify(snap), jawaban_json: '' });
+  tambahLangsung_('Hasil', {
     id: idHasil, id_peserta: pid, id_sesi: sesi.id, percobaan_ke: terpakai + 1, status: 'Berlangsung',
     tanggal_mengerjakan: fmt_(now, 'yyyy-MM-dd'), jam_mulai: fmt_(now, 'HH:mm:ss'), jam_selesai: '', durasi_detik: '',
     jumlah_soal: snap.length, benar: '', skor: '', nilai_lulus: angka_(k.nilai_lulus, 80), lulus: '',
-    nama: d.nama, posisi: d.posisi, status_email: '', mulai_ms: String(now.getTime()), batas_ms: batas ? String(batas) : ''
+    nama: d.nama, posisi: d.posisi, status_email: '', mulai_ms: String(now.getTime()), batas_ms: batas ? String(batas) : '',
+    email: d.email, nik: d.nik, tempat_lahir: d.tempat_lahir, tanggal_lahir: d.tanggal_lahir
   });
-  LT.tambah('HasilDetail', { id: idHasil, soal_json: JSON.stringify(snap), jawaban_json: '' });
-  if (jt) DB.update('Jatah', jid, { terpakai: terpakai + 1, hasil_aktif: idHasil });
-  else DB.insert('Jatah', [{ id: jid, id_peserta: pid, id_sesi: sesi.id, terpakai: 1, hasil_aktif: idHasil, direset_pada: '', direset_oleh: '' }]);
-  DB.update('Peserta', pid, { jumlah_percobaan: angka_(ps.jumlah_percobaan, 0) + 1 });
+  tandaiBerubah_(['Hasil']);
   return {
     id_hasil: idHasil, kunci: kunciPercobaan_(idHasil), dilanjutkan: false, soal: soalUntukPeserta_(snap),
     batas_ms: batas, server_ms: Date.now(), percobaan_ke: terpakai + 1, maks_percobaan: maks,
@@ -166,7 +171,6 @@ function kuisMulai_(ctx, p) {
   };
 }
 
-/* Susun pembahasan: untuk setiap soal, jawaban peserta, jawaban benar, dan penjelasan */
 function pembahasan_(snap, jawab) {
   return snap.map(function (s, i) {
     var j = String(jawab[s.id] || '').toUpperCase();
@@ -179,43 +183,44 @@ function pembahasan_(snap, jawab) {
   });
 }
 
-function ringkasHasil_(h, peserta, sesi, k, snap, jawab, maks, jt) {
+function ringkasHasil_(h, sesi, k, snap, jawab, maks) {
   var res = {
     id_hasil: h.id, status: h.status, nama: h.nama, nama_sesi: sesi ? sesi.nama_sesi : '',
     tanggal_mengerjakan: h.tanggal_mengerjakan, jam_mulai: h.jam_mulai, jam_selesai: h.jam_selesai,
     durasi_detik: angka_(h.durasi_detik, 0), jumlah_soal: angka_(h.jumlah_soal, 0), benar: angka_(h.benar, 0),
     skor: angka_(h.skor, 0), nilai_lulus: angka_(h.nilai_lulus, 80), lulus: bool_(h.lulus),
     percobaan_ke: angka_(h.percobaan_ke, 1), maks_percobaan: maks,
-    sisa_percobaan: bool_(h.lulus) ? 0 : Math.max(0, maks - (jt ? angka_(jt.terpakai, 0) : 0)), terkunci_lulus: bool_(h.lulus),
+    sisa_percobaan: bool_(h.lulus) ? 0 : Math.max(0, maks - angka_(h.percobaan_ke, 1)), terkunci_lulus: bool_(h.lulus),
     pesan: bool_(h.lulus) ? k.pesan_lulus : k.pesan_gagal,
-    email: peserta ? peserta.email : '', email_aktif: bool_(k.email_aktif)
+    email: h.email || '', email_aktif: bool_(k.email_aktif)
   };
   if (bool_(k.tampilkan_pembahasan) && snap) res.pembahasan = pembahasan_(snap, jawab || {});
   return res;
 }
 
+/* Kirim jawaban — TANPA lock: hanya mengubah baris percobaan milik peserta ini + menambah antrean email. Idempoten. */
 function kuisKirim_(ctx, p) {
   var id = teks_(p.id_hasil, 40);
   if (!id || !samaAman_(kunciPercobaan_(id), String(p.kunci || ''))) throw galat_('FORBIDDEN', 'Percobaan kuis tidak valid.');
   var h = LT.ambil('Hasil', id);
   if (!h) throw galat_('NOT_FOUND', 'Percobaan kuis tidak ditemukan.');
-  var k = konfig_(), sesi = DB.get('SesiKuis', h.id_sesi), peserta = DB.get('Peserta', h.id_peserta);
-  var maks = angka_(k.maks_percobaan, 3), jid = h.id_peserta + '_' + h.id_sesi, jt = DB.get('Jatah', jid);
+  var k = konfig_(), sesi = DB.get('SesiKuis', h.id_sesi), maks = angka_(k.maks_percobaan, 3);
+  if (!h.email) { var ps = DB.get('Peserta', h.id_peserta); if (ps) h.email = ps.email; } // percobaan versi lama
   var det = LT.ambil('HasilDetail', id);
   if (!det) throw galat_('NOT_FOUND', 'Rincian soal percobaan ini tidak ditemukan.');
   var snap = JSON.parse(det.soal_json || '[]');
 
   /* Idempoten: kirim ulang setelah koneksi putus → kembalikan hasil yang sama */
-  if (h.status === 'Selesai') return ringkasHasil_(h, peserta, sesi, k, snap, det && det.jawaban_json ? JSON.parse(det.jawaban_json) : {}, maks, jt);
+  if (h.status === 'Selesai') return ringkasHasil_(h, sesi, k, snap, det.jawaban_json ? JSON.parse(det.jawaban_json) : {}, maks);
   if (h.status !== 'Berlangsung') throw galat_('VALIDATION', 'Percobaan ini sudah ditutup (' + h.status + ').');
   if (!sesi || sesi.status !== 'Aktif') throw galat_('SESI_NONAKTIF', 'Sesi kuis sudah dinonaktifkan admin. Jawaban tidak dapat dikirim.');
 
   var now = Date.now(), batas = angka_(h.batas_ms, 0), mulai = angka_(h.mulai_ms, now);
   if (batas && now > batas + BATAS.toleransiKirimMs) {
     h.status = 'Kedaluwarsa'; h.jam_selesai = fmt_(new Date(now), 'HH:mm:ss');
-    LT.ubah('Hasil', h);
-    if (jt && jt.hasil_aktif === id) DB.update('Jatah', jid, { hasil_aktif: '' });
-    return { id_hasil: id, status: 'Kedaluwarsa', pesan: 'Waktu pengerjaan sudah habis sehingga jawaban tidak dapat dinilai.', sisa_percobaan: Math.max(0, maks - (jt ? angka_(jt.terpakai, 0) : 0)) };
+    ubahLangsung_('Hasil', h);
+    tandaiBerubah_(['Hasil']);
+    return { id_hasil: id, status: 'Kedaluwarsa', pesan: 'Waktu pengerjaan sudah habis sehingga jawaban tidak dapat dinilai.', sisa_percobaan: Math.max(0, maks - angka_(h.percobaan_ke, 1)) };
   }
   var jawabMasuk = p.jawaban || {}, jawab = {};
   snap.forEach(function (s) { var j = String(jawabMasuk[s.id] || '').toUpperCase(); if (/^[ABCD]$/.test(j)) jawab[s.id] = j; });
@@ -226,25 +231,15 @@ function kuisKirim_(ctx, p) {
   var lulus = skor >= nilaiLulus, akhir = batas ? Math.min(now, batas) : now;
   h.status = 'Selesai'; h.jam_selesai = fmt_(new Date(now), 'HH:mm:ss');
   h.durasi_detik = Math.max(1, Math.round((akhir - mulai) / 1000)); h.benar = benar; h.skor = skor; h.lulus = lulus;
-  var kirimEmail = bool_(k.email_aktif) && peserta && validEmail_(peserta.email);
+  var kirimEmail = bool_(k.email_aktif) && validEmail_(h.email);
   h.status_email = kirimEmail ? 'Antri' : 'Tidak dikirim';
-  LT.ubah('Hasil', h);
   det.jawaban_json = JSON.stringify(jawab);
-  LT.ubah('HasilDetail', det);
-  if (jt) {
-    var patch = {};
-    if (jt.hasil_aktif === id) patch.hasil_aktif = '';
-    if (lulus && !jt.lulus_pada) { patch.lulus_pada = sekarangIso_(); patch.id_hasil_lulus = id; }
-    if (Object.keys(patch).length) DB.update('Jatah', jid, patch);
-  }
-  if (peserta) {
-    var terbaik = Math.max(angka_(peserta.skor_terbaik, 0), skor);
-    DB.update('Peserta', peserta.id, { skor_terbaik: terbaik, status_terakhir: lulus ? 'Lulus' : 'Belum Lulus' });
-  }
-  /* Statistik soal kini dihitung dari kolom soal_ids & salah_ids hasil akhir (Laporan.gs); tab StatSoal tidak lagi ditulis */
+  ubahLangsung_('HasilDetail', det);
+  ubahLangsung_('Hasil', h);
   if (kirimEmail) {
-    LT.tambah('AntreanEmail', { id: 'E' + uuid_(), id_hasil: id, email: peserta.email, status: 'Antri', percobaan_kirim: 0, error: '', dibuat_pada: sekarangIso_(), diproses_pada: '' });
+    tambahLangsung_('AntreanEmail', { id: 'E' + uuid_(), id_hasil: id, email: h.email, status: 'Antri', percobaan_kirim: 0, error: '', dibuat_pada: sekarangIso_(), diproses_pada: '' });
     _NQ++;
   }
-  return ringkasHasil_(h, peserta, sesi, k, snap, jawab, maks, jt);
+  tandaiBerubah_(['Hasil']);
+  return ringkasHasil_(h, sesi, k, snap, jawab, maks);
 }

@@ -142,6 +142,16 @@ function bool_(v) { return v === true || String(v).toUpperCase() === 'TRUE' || v
 function tz_() { return Session.getScriptTimeZone() || 'Asia/Jakarta'; }
 function fmt_(d, f) { return Utilities.formatDate(d, tz_(), f); }
 function sekarangIso_() { return fmt_(new Date(), "yyyy-MM-dd'T'HH:mm:ss"); }
+/* Kebalikan sekarangIso_: teks waktu (zona waktu skrip) → milidetik */
+function msDariIso_(s) {
+  s = String(s || '');
+  if (!s) return 0;
+  try {
+    if (typeof Utilities.parseDate === 'function' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(s)) return Utilities.parseDate(s, Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss").getTime();
+  } catch (e) { }
+  var t = Date.parse(s);
+  return isFinite(t) ? t : 0;
+}
 function uuid_() { return Utilities.getUuid().replace(/-/g, '').slice(0, 16); }
 
 function catatLog_(ctx, aksi, objek, detail) {

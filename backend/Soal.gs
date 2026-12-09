@@ -9,7 +9,10 @@ function aksiSoal_() {
     'soal.aktif': { peran: SEMUA_ADMIN, tulis: true, fn: soalAktif_ },
     'soal.urutan': { peran: SEMUA_ADMIN, tulis: true, fn: soalUrutan_ },
     'soal.impor': { peran: SEMUA_ADMIN, tulis: true, fn: soalImpor_ },
-    'soal.unggahGambar': { peran: SEMUA_ADMIN, tulis: true, kunciSendiri: true, fn: soalUnggahGambar_ }
+    'soal.unggahGambar': { peran: SEMUA_ADMIN, tulis: true, kunciSendiri: true, fn: soalUnggahGambar_ },
+    'kategori.list': { peran: SEMUA_ADMIN, fn: function () { return kategoriSoal_(); } },
+    'kategori.simpan': { peran: SEMUA_ADMIN, tulis: true, fn: kategoriSimpan_ },
+    'kategori.hapus': { peran: SEMUA_ADMIN, tulis: true, fn: kategoriHapus_ }
   };
 }
 
@@ -17,10 +20,88 @@ function urutSoal_(a, b) {
   var d = angka_(a.urutan, 1e9) - angka_(b.urutan, 1e9);
   return d !== 0 ? d : String(a.id).localeCompare(String(b.id));
 }
+/* ---------- Kategori ----------
+ * Daftar kategori = kategori yang tersimpan (Konfigurasi.daftar_kategori, termasuk kategori kosong) + kategori di soal. */
+function kategoriTersimpan_() {
+  var r = DB.get('Konfigurasi', 'daftar_kategori');
+  try { var a = JSON.parse((r && r.nilai) || '[]'); return Array.isArray(a) ? a.map(String).filter(String) : []; } catch (e) { return []; }
+}
+function simpanKategoriTersimpan_(a) {
+  var v = JSON.stringify(a.filter(function (x, i) { return x && a.indexOf(x) === i; }).sort(function (x, y) { return x.localeCompare(y, 'id'); }));
+  if (DB.get('Konfigurasi', 'daftar_kategori')) DB.update('Konfigurasi', 'daftar_kategori', { nilai: v });
+  else DB.insert('Konfigurasi', [{ kunci: 'daftar_kategori', nilai: v, keterangan: 'Daftar kategori soal (diatur dari Bank Soal → Kelola kategori)' }]);
+}
 function kategoriSoal_() {
   var m = {};
-  DB.all('Soal').forEach(function (s) { if (s.kategori) m[s.kategori] = (m[s.kategori] || 0) + (bool_(s.aktif) ? 1 : 0); });
-  return Object.keys(m).sort().map(function (k) { return { nama: k, aktif: m[k] }; });
+  kategoriTersimpan_().forEach(function (k) { m[k] = { nama: k, aktif: 0, jumlah: 0 }; });
+  DB.all('Soal').forEach(function (s) {
+    if (!s.kategori) return;
+    var x = m[s.kategori] = m[s.kategori] || { nama: s.kategori, aktif: 0, jumlah: 0 };
+    x.jumlah++;
+    if (bool_(s.aktif)) x.aktif++;
+  });
+  return Object.keys(m).sort(function (a, b) { return a.localeCompare(b, 'id'); }).map(function (k) { return m[k]; });
+}
+function cariKategori_(nama) {
+  var n = String(nama || '').toLowerCase();
+  return kategoriSoal_().filter(function (k) { return k.nama.toLowerCase() === n; })[0] || null;
+}
+function namaKategoriValid_(nama) {
+  var n = teks_(nama, 60).replace(/\s+/g, ' ');
+  if (n.length < 2) throw galat_('VALIDATION', 'Nama kategori minimal 2 huruf.', { nama: 'Minimal 2 huruf' });
+  if (/[|]/.test(n)) throw galat_('VALIDATION', 'Nama kategori tidak boleh memuat tanda |', { nama: 'Tanda | tidak boleh dipakai' });
+  return n;
+}
+/* Ganti/hapus nama kategori di daftar kategori setiap sesi */
+function ubahKategoriSesi_(lama, baru) {
+  DB.all('SesiKuis').forEach(function (s) {
+    var d = daftarKategori_(s.kategori_soal);
+    if (d.indexOf(lama) < 0) return;
+    var hasil = [];
+    d.forEach(function (k) { var x = k === lama ? baru : k; if (x && hasil.indexOf(x) < 0) hasil.push(x); });
+    DB.update('SesiKuis', s.id, { kategori_soal: hasil.join('|') });
+  });
+}
+
+function kategoriSimpan_(ctx, p) {
+  var nama = namaKategoriValid_(p.nama), lama = teks_(p.nama_lama, 60);
+  var sama = cariKategori_(nama);
+  if (!lama) {
+    if (sama) throw galat_('VALIDATION', 'Kategori "' + sama.nama + '" sudah ada.', { nama: 'Sudah ada' });
+    simpanKategoriTersimpan_(kategoriTersimpan_().concat([nama]));
+    catatLog_(ctx, 'tambah_kategori', nama, '');
+    return { nama: nama };
+  }
+  var k = cariKategori_(lama);
+  if (!k) throw galat_('NOT_FOUND', 'Kategori "' + lama + '" tidak ditemukan.');
+  if (sama && sama.nama !== k.nama) throw galat_('VALIDATION', 'Kategori "' + sama.nama + '" sudah ada. Untuk menggabungkan, hapus kategori ini lalu pilih "pindahkan soal".', { nama: 'Sudah ada' });
+  var n = 0;
+  DB.all('Soal').forEach(function (s) { if (s.kategori === k.nama) { DB.update('Soal', s.id, { kategori: nama, diubah_pada: sekarangIso_() }); n++; } });
+  ubahKategoriSesi_(k.nama, nama);
+  simpanKategoriTersimpan_(kategoriTersimpan_().filter(function (x) { return x !== k.nama; }).concat([nama]));
+  catatLog_(ctx, 'ubah_kategori', k.nama, 'menjadi ' + nama + ' (' + n + ' soal)');
+  return { nama: nama, soal_diubah: n };
+}
+
+function kategoriHapus_(ctx, p) {
+  var k = cariKategori_(p.nama);
+  if (!k) throw galat_('NOT_FOUND', 'Kategori tidak ditemukan.');
+  var soal = DB.all('Soal').filter(function (s) { return s.kategori === k.nama; });
+  var tujuan = p.pindah_ke ? cariKategori_(p.pindah_ke) : null;
+  if (p.pindah_ke && (!tujuan || tujuan.nama === k.nama)) throw galat_('VALIDATION', 'Pilih kategori tujuan yang lain.', { pindah_ke: 'Pilih kategori lain' });
+  if (soal.length && !tujuan && !bool_(p.hapus_soal)) {
+    throw galat_('VALIDATION', 'Kategori ini berisi ' + soal.length + ' soal. Pilih: pindahkan soal ke kategori lain, atau hapus soalnya juga.', { pilihan: 'Pilih salah satu' });
+  }
+  if (!tujuan) {
+    var kosong = DB.all('SesiKuis').filter(function (s) { var d = daftarKategori_(s.kategori_soal); return d.length === 1 && d[0] === k.nama && s.status !== 'Nonaktif'; });
+    if (kosong.length) throw galat_('VALIDATION', 'Kategori ini satu-satunya kategori di sesi ' + kosong.map(function (s) { return '"' + s.nama_sesi + '"'; }).join(', ') + '. Ubah kategori sesi tersebut dulu, atau pilih "pindahkan soal".');
+  }
+  if (tujuan) soal.forEach(function (s) { DB.update('Soal', s.id, { kategori: tujuan.nama, diubah_pada: sekarangIso_() }); });
+  else if (soal.length) DB.remove('Soal', soal.map(function (s) { return s.id; }));
+  ubahKategoriSesi_(k.nama, tujuan ? tujuan.nama : '');
+  simpanKategoriTersimpan_(kategoriTersimpan_().filter(function (x) { return x !== k.nama; }));
+  catatLog_(ctx, 'hapus_kategori', k.nama, tujuan ? soal.length + ' soal dipindah ke ' + tujuan.nama : soal.length + ' soal dihapus');
+  return { nama: k.nama, dipindah: tujuan ? soal.length : 0, dihapus: tujuan ? 0 : soal.length };
 }
 
 function soalList_() {

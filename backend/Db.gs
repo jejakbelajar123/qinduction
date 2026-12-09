@@ -240,9 +240,14 @@ function flush_() {
     var baris = function (r) { return h.map(function (c) { return c ? sel_(r[c]) : ''; }); };
     Object.keys(p.ubah).forEach(function (r) { sh.getRange(+r, 1, 1, h.length).setValues([baris(p.ubah[r])]); });
     if (p.tambah.length) {
-      var mulai = sh.getLastRow() + 1, perlu = mulai + p.tambah.length - 1, maks = sh.getMaxRows();
-      if (perlu > maks) sh.insertRowsAfter(maks, perlu - maks + 500);
-      sh.getRange(mulai, 1, p.tambah.length, h.length).setValues(p.tambah.map(baris));
+      if (TAB_CEPAT[t] && p.tambah.length <= 50) {
+        /* Tab yang juga ditulis peserta tanpa lock: tambah baris dengan appendRow (atomik), jangan menebak nomor baris */
+        p.tambah.forEach(function (r) { sh.appendRow(baris(r)); });
+      } else {
+        var mulai = sh.getLastRow() + 1, perlu = mulai + p.tambah.length - 1, maks = sh.getMaxRows();
+        if (perlu > maks) sh.insertRowsAfter(maks, perlu - maks + 500);
+        sh.getRange(mulai, 1, p.tambah.length, h.length).setValues(p.tambah.map(baris));
+      }
     }
     delete _DB[t];
     ubahLog.push(t);
@@ -259,10 +264,26 @@ function flush_() {
   flushProp_();
 }
 
+/* ---------- Jalur cepat peserta (tanpa lock) ----------
+ * Ratusan peserta bisa mulai/kirim bersamaan. Mereka hanya MENAMBAH baris (appendRow, atomik di Sheets)
+ * atau mengubah baris milik percobaannya sendiri, sehingga tidak perlu antre lock skrip. */
+var TAB_CEPAT = { Hasil: 1, HasilDetail: 1, AntreanEmail: 1 };
+function tambahLangsung_(t, obj) {
+  var h = headTab_(t);
+  sheet_(t).appendRow(h.map(function (c) { return c ? sel_(obj[c]) : ''; }));
+}
+function ubahLangsung_(t, obj) {
+  var h = headTab_(t);
+  sheet_(t).getRange(obj.__baris, 1, 1, h.length).setValues([h.map(function (c) { return c ? sel_(obj[c]) : ''; })]);
+}
+function tandaiBerubah_(tabs) {
+  try { naikkanVersi_(tabs.map(function (t) { return 'tab_' + t; }).concat(['data'])); } catch (e) { }
+}
+
 /* Lock pendek hanya untuk tulis. Gagal = tidak ada yang tertulis. */
-function kunci_(fn) {
+function kunci_(fn, tungguMs) {
   var l = LockService.getScriptLock();
-  if (!l.tryLock(20000)) throw galat_('SERVER_BUSY', 'Server sedang sibuk. Mencoba ulang otomatis…');
+  if (!l.tryLock(tungguMs || 20000)) throw galat_('SERVER_BUSY', 'Server sedang sibuk. Mencoba ulang otomatis…');
   try {
     _DB = {}; _VERS = null;
     var r = fn();
