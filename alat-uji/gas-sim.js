@@ -47,7 +47,8 @@ function createGas(opts) {
       insertColumnsAfter: (after, n) => { sh.maxCols += n; return api; },
       setFrozenRows: (n) => { sh.frozen = n; return api; },
       getDataRange: () => api.getRange(1, 1, Math.max(1, api.getLastRow()), Math.max(1, api.getLastColumn())),
-      getRange: (r, c, nr, nc) => makeRange(sh, r, c, nr || 1, nc || 1)
+      getRange: (r, c, nr, nc) => makeRange(sh, r, c, nr || 1, nc || 1),
+      appendRow: (vals) => { stat.tulis++; stat.append = (stat.append || 0) + 1; const r = api.getLastRow() + 1; makeRange(sh, r, 1, 1, vals.length).setValues([vals]); stat.tulis--; return api; }
     };
     return api;
   }
@@ -149,7 +150,7 @@ function createGas(opts) {
 
   /* ---------- Lock (tidak re-entrant: menangkap kunci bersarang) ---------- */
   const lock = {
-    tryLock: () => { if (stat.lockHeld) throw new Error('KUNCI BERSARANG terdeteksi'); stat.lockHeld = true; return true; },
+    tryLock: () => { if (stat.lockHeld) throw new Error('KUNCI BERSARANG terdeteksi'); stat.lockHeld = true; stat.kunci = (stat.kunci || 0) + 1; return true; },
     waitLock: () => { lock.tryLock(); },
     releaseLock: () => { stat.lockHeld = false; }
   };
@@ -165,6 +166,7 @@ function createGas(opts) {
     return f.replace(/'([^']*)'|yyyy|MM|dd|HH|mm|ss/g, (m, lit) => (lit !== undefined ? lit : { yyyy: p.year, MM: p.month, dd: p.day, HH: p.hour, mm: p.minute, ss: p.second }[m]));
   }
   const Utilities = {
+    sleep: () => {},
     DigestAlgorithm: { MD5: 'md5', SHA_256: 'sha256' },
     getUuid: () => crypto.randomUUID(),
     computeDigest: (alg, s) => toSigned(crypto.createHash(alg).update(toBuf(s)).digest()),

@@ -84,7 +84,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.click('#mulaiIsi');
   await isi(info.lulusDulu);
   await page.click('#tombolMulai');
-  await page.waitForSelector('text=Kamu sudah lulus!');
+  await page.waitForSelector('text=Kamu sudah lulus!').catch(async (e) => { await page.screenshot({ path: path.join(OUT, 'gagal-lulus.png') }); console.log('BODY:', (await page.textContent('body')).slice(0, 300)); throw e; });
   await page.waitForTimeout(700);
   await page.screenshot({ path: path.join(OUT, 'p9-sudah-lulus.png') });
   const pesanLulus = await page.textContent('.pahlawan .sub');
