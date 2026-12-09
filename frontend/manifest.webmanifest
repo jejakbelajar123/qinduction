@@ -1,0 +1,13 @@
+{
+  "name": "QInduction — Kuis Induction K3",
+  "short_name": "QInduction",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#58CC02",
+  "lang": "id",
+  "icons": [
+    { "src": "img/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

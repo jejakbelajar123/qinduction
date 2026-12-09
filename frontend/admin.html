@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#58CC02">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin · QInduction</title>
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/nunito-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/nunito-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    /* Tema diterapkan sebelum halaman tergambar agar tidak berkedip */
+    (function () { try { var t = localStorage.getItem('qi_tema') || 'sistem'; var g = t === 'gelap' || (t === 'sistem' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.setAttribute('data-tema', g ? 'gelap' : 'terang'); } catch (e) { } })();
+  </script>
+  <link rel="stylesheet" href="css/dasar.css?v=1.0.0">
+  <link rel="stylesheet" href="css/kuis.css?v=1.0.0">
+  <link rel="stylesheet" href="css/admin.css?v=1.0.0">
+  <script src="js/config.js?v=1.0.0" defer></script>
+  <script src="js/api.js?v=1.0.0" defer></script>
+  <script src="js/maskot.js?v=1.0.0" defer></script>
+  <script src="js/grafik.js?v=1.0.0" defer></script>
+  <script src="js/ekspor.js?v=1.0.0" defer></script>
+  <script src="js/vendor/qrcode.js?v=2.0.4" defer></script>
+  <script src="js/admin.js?v=1.0.0" defer></script>
+  <script src="js/admin-halaman.js?v=1.0.0" defer></script>
+</head>
+<body class="admin">
+  <div id="muat-bar" aria-hidden="true"></div>
+  <div id="root">
+    <div class="masuk"><div class="kerangka" style="width:min(420px,100%);height:420px;border-radius:24px"></div></div>
+  </div>
+  <div id="toast-wadah"></div>
+  <noscript><p style="padding:24px;text-align:center">Aktifkan JavaScript untuk membuka portal admin.</p></noscript>
+</body>
+</html>
